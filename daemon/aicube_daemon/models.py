@@ -1,0 +1,65 @@
+# 领域模型：工具状态（Tool Status）
+# 语义见项目根目录 CONTEXT.md：
+#   多会话时取「最近活跃会话」的模型与上下文，附会话数角标；
+#   状态灯只要任一会话工作中即为工作中。
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class SessionInfo:
+    """某工具的一个会话快照"""
+    session_id: str
+    last_update: float = 0.0   # 该会话最后一次产生状态更新的 Unix 时间
+    model: str = ""
+    context_pct: int = 0       # 上下文占用百分比 0-100
+
+
+@dataclass
+class ToolStatus:
+    """摆件上一行的内容"""
+    tool: str                  # claude / codex / grok
+    status: str = "offline"    # working / idle / offline
+    model: str = ""
+    context_pct: int = 0
+    sessions: int = 0          # 会话数角标
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.tool,
+            "status": self.status,
+            "model": self.model,
+            "context_pct": self.context_pct,
+            "sessions": self.sessions,
+        }
+
+
+@dataclass
+class CollectorState:
+    """一个采集器插件维护的会话集合，聚合逻辑统一在这里实现"""
+    tool: str
+    sessions: dict = field(default_factory=dict)  # session_id -> SessionInfo
+
+    def aggregate(self, now: float, working_window: float, expire: float,
+                  process_alive: bool) -> ToolStatus:
+        # 清理过期会话
+        for sid in [s for s, info in self.sessions.items()
+                    if now - info.last_update > expire]:
+            del self.sessions[sid]
+
+        st = ToolStatus(tool=self.tool)
+        if not process_alive or not self.sessions:
+            st.status = "offline" if not process_alive else "idle"
+            st.sessions = len(self.sessions) if process_alive else 0
+            return st
+
+        st.sessions = len(self.sessions)
+        # 最近活跃会话优先
+        recent = max(self.sessions.values(), key=lambda s: s.last_update)
+        st.model = recent.model
+        st.context_pct = recent.context_pct
+        # 任一会话在工作窗口内更新过 → 工作中
+        working = any(now - s.last_update <= working_window
+                      for s in self.sessions.values())
+        st.status = "working" if working else "idle"
+        return st

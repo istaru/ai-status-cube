@@ -8,8 +8,12 @@
 ```bash
 cd daemon
 python3 -m aicube_daemon        # 启动采集器
-python3 sim_cube.py             # 另开一个终端：模拟摆件（硬件到货前用）
+python3 sim_cube.py             # 另开一个终端：模拟摆件（硬件到货前用，终端文字版）
 ```
+
+用浏览器直接打开 `docs/sim_cube_preview.html` 可以看像素屏效果的可视化预览（不连
+daemon，纯静态演示数据）。**改 UI 相关代码时必须同步更新这个文件**，规则见根目录
+`CLAUDE.md`。
 
 ## 架构
 

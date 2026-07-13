@@ -14,3 +14,10 @@
 - 页面布局/字段/配色改了 → `sim_cube_preview.html` 里对应页面的 HTML/CSS 也要改
 - 屏幕尺寸、分辨率相关的改动 → `sim_cube_preview.html` 的 `.cube` / `.screen` 尺寸
   也要同步换算（当前基准：2.0 寸 ST7789，320×240，见 `docs/adr/0004-voice-first-esp32s3.md`）
+
+## Git 约定
+
+- 本仓库远程为 `origin`（https://github.com/istaru/ai-status-cube.git）。回答
+  仓库配置相关问题前必须先用 `git remote -v` 等命令实际确认，不要凭印象断言
+  （曾错误声称"没有配置远程"）。
+- 本机没有安装 `gh` CLI，GitHub 操作用 git 命令完成。

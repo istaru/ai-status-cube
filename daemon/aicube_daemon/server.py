@@ -1,11 +1,14 @@
 # 网络层：三个通道，全部标准库实现
 #   1. TCP 推送：摆件连上来后，daemon 每秒推一行状态 JSON（换行分隔）
-#   2. HTTP 接收：Claude statusLine 钩子 POST /statusline
+#   2. HTTP 接收：Claude statusLine 钩子 POST /statusline；
+#      报错事件打点 POST /event（A8 表情）；对话字幕 POST /chat（A6）——
+#      两者任何脚本/钩子都能 curl
 #   3. UDP 发现广播：每 2 秒向局域网广播 "AICUBE1 tcp=<port>"，摆件据此找到 daemon
 
 import json
 import socket
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import config
@@ -62,22 +65,38 @@ class PushServer:
                 c.close()
 
 
-def start_ingest_server(claude_collector):
-    """HTTP 接收：Claude statusLine 钩子的数据入口"""
+def start_ingest_server(collectors: dict, chat=None):
+    """HTTP 接收：Claude statusLine 钩子（/statusline）、报错事件打点（/event）、
+    对话字幕（/chat）"""
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            if self.path != "/statusline":
-                self.send_error(404)
-                return
             length = int(self.headers.get("Content-Length", 0))
             try:
                 payload = json.loads(self.rfile.read(length))
-                claude_collector.ingest(payload)
-                self.send_response(204)
-                self.end_headers()
             except (json.JSONDecodeError, ValueError):
                 self.send_error(400)
+                return
+            if self.path == "/statusline":
+                collectors["claude"].ingest(payload)
+            elif self.path == "/event":
+                # {"tool": "claude", "event": "error"} → 该工具皱眉 ERROR_FACE_HOLD 秒
+                col = collectors.get(payload.get("tool"))
+                if not col or payload.get("event") != "error":
+                    self.send_error(400)
+                    return
+                col.mark_error(time.time(), config.ERROR_FACE_HOLD)
+            elif self.path == "/chat":
+                # {"state": "listening|thinking|speaking", "role": "user|assistant",
+                #  "text": "..."} → 摆件切到字幕页并滚动显示
+                if not chat or not chat.ingest(payload):
+                    self.send_error(400)
+                    return
+            else:
+                self.send_error(404)
+                return
+            self.send_response(204)
+            self.end_headers()
 
         def log_message(self, *args):
             pass  # statusline 刷新频繁，不刷屏

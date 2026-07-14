@@ -12,6 +12,10 @@ class Collector(ABC):
     def __init__(self):
         self.state = CollectorState(tool=self.tool)
 
+    def mark_error(self, now: float, hold: float):
+        """报错事件打点：机器人在接下来 hold 秒内显示皱眉表情（A8）"""
+        self.state.error_until = now + hold
+
     @abstractmethod
     def poll(self, now: float) -> ToolStatus:
         """返回该工具此刻的聚合状态"""

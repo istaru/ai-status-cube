@@ -41,4 +41,5 @@ class ClaudeCollector(Collector):
                 working_window=config.WORKING_WINDOW,
                 expire=config.SESSION_EXPIRE,
                 process_alive=process_alive("claude"),
+                sweat_pct=config.CTX_SWEAT_PCT,
             )

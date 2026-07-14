@@ -17,9 +17,32 @@ WORKING_WINDOW = 10.0     # 最近 N 秒内有数据更新 → 判定该会话�
 SESSION_EXPIRE = 30 * 60  # 会话超过 N 秒无更新 → 视为已关闭，从列表移除
 IDLE_TO_CLOCK = 5 * 60    # 所有工具空闲/未运行持续 N 秒 → 摆件切换到时钟页
 
+# ---- 表情（A8：机器人按 AI 状态换表情）----
+CTX_SWEAT_PCT = 80        # 上下文 ≥ N% → 机器人冒汗（与进度条变红同阈值）
+ERROR_FACE_HOLD = 30.0    # 收到报错事件后，皱眉表情保持 N 秒
+
+# ---- 对话字幕页（A6）----
+CHAT_PAGE_HOLD = 10.0     # 最后一条字幕事件后 N 秒无动静 → 退出字幕页
+CHAT_MAX_LINES = 6        # 字幕页保留的最近对话条数
+
+# ---- 亮度/夜间模式（A7）----
+# daemon 按本地时间推 brightness 百分比，真机固件映射到 BLK 引脚 PWM 占空比；
+# 模拟摆件/预览页以整体变暗近似。
+NIGHT_START = 23          # 夜间开始（小时，本地时间）
+NIGHT_END = 7             # 夜间结束（小时）
+BRIGHTNESS_DAY = 100      # 白天背光 %
+BRIGHTNESS_NIGHT = 25     # 夜间背光 %
+
+# ---- 屏保（A10）----
+SAVER_AT_NIGHT = True     # 夜间空闲时用呼吸屏保替代 时钟⇄系统 轮换
+
 # ---- 数据源路径（跨平台：Path.home() 在三平台上都正确）----
 CODEX_SESSIONS_DIR = Path.home() / ".codex" / "sessions"
 CODEX_SESSION_FRESH = 6 * 60 * 60  # 只把 N 秒内有改动的会话文件视为「可能开着」
+
+GEMINI_TMP_DIR = Path.home() / ".gemini" / "tmp"        # Gemini CLI 每项目一个 hash 目录
+GEMINI_SETTINGS = Path.home() / ".gemini" / "settings.json"  # 模型名从这里读
+GEMINI_SESSION_FRESH = 6 * 60 * 60
 
 # ---- 空闲页轮换与电量提醒 ----
 IDLE_PAGE_ROTATE = 15      # 空闲时 时钟页⇄系统页 的轮换周期（秒）
@@ -33,5 +56,5 @@ WEATHER_RETRY = 60         # 拉取失败后的重试间隔（秒）
 # 例如 FIXED_LOCATION = (39.9042, 116.4074, "北京")。None = 用 IP 自动定位。
 FIXED_LOCATION = None  # 或 (纬度, 经度, "城市名")
 
-# ---- 工具槽位（摆件上的三行，顺序即显示顺序）----
-TOOL_SLOTS = ["claude", "codex", "grok"]
+# ---- 工具槽位（摆件总览页的格子，顺序即显示顺序）----
+TOOL_SLOTS = ["claude", "codex", "grok", "gemini"]

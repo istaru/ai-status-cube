@@ -101,4 +101,5 @@ class CodexCollector(Collector):
             working_window=config.WORKING_WINDOW,
             expire=config.CODEX_SESSION_FRESH,
             process_alive=process_alive("codex"),
+            sweat_pct=config.CTX_SWEAT_PCT,
         )

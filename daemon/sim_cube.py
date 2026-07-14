@@ -1,13 +1,17 @@
 # 终端模拟摆件：在真硬件到货前，用终端窗口模拟 2.0 寸 ST7789 屏（320×240，见 ADR-0004）的显示逻辑
-# 连接 daemon 的 TCP 推送端口，渲染总览页 / 时钟页 / 系统页。
+# 连接 daemon 的 TCP 推送端口，渲染总览页 / 时钟页 / 系统页 / 对话字幕页 / 屏保页；
+# 启动时先播放开机动画（节日日期附彩蛋问候，见 BOOT_EGGS）。
 # 运行：python3 sim_cube.py            （daemon 需先启动；页面跟随 daemon 逻辑）
 #       python3 sim_cube.py clock      （强制预览时钟页，不等空闲 5 分钟）
 #       python3 sim_cube.py system     （强制预览系统页）
+#       python3 sim_cube.py chat       （强制预览对话字幕页；无对话数据时显示占位）
 
+import datetime
 import json
 import re
 import socket
 import sys
+import time
 import unicodedata
 
 HOST = "127.0.0.1"
@@ -19,24 +23,52 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 # 每个 AI 一只自家品牌色的小机器人（终端字符近似版；真屏幕上是位图帧动画，
 # 规格见设计稿：摇摆+打字+眨眼+天线呼吸，空闲=闭眼睡眠变暗）：
-#   Claude=橙，Codex=绿，Grok=灰白
+#   Claude=橙，Codex=绿，Grok=灰白，Gemini=蓝
 ROBOT_COLOR = {
     "claude": "\033[38;2;217;119;87m",
     "codex":  "\033[38;2;16;163;127m",
     "grok":   "\033[38;2;180;190;200m",
+    "gemini": "\033[38;2;108;158;255m",
 }
-ROBOT_WORK = ["[•‿•]", "[•▿•]", "[•‿•]", "[◕‿◕]"]  # 工作中：表情轮播≈摇摆打字
-ROBOT_SLEEP = "[-_-]"                                # 空闲：闭眼睡眠
+# A8 表情系统：daemon 按状态推导 mood（报错皱眉 > 上下文快满冒汗 > 工作 > 睡眠），
+# 这里只按 mood 选表情帧（所有帧可见宽度都是 5 列，保证对齐）
+ROBOT_FACES = {
+    "work":  ["[•‿•]", "[•▿•]", "[•‿•]", "[◕‿◕]"],  # 工作中：表情轮播≈摇摆打字
+    "sweat": ["[•⌓•]", "[˙⌓˙]"],                      # 上下文快满：冒汗喘气
+    "error": ["[>_<]", "[>_<]", "[×_×]"],             # 报错：皱眉，偶尔翻白眼
+    "sleep": ["[-_-]"],                               # 空闲：闭眼睡眠
+}
 DIM_MARK = "\033[38;2;110;115;125m"
-NAME = {"claude": "Claude", "codex": "Codex", "grok": "Grok"}
+ERR_MARK = "\033[38;2;255;77;94m"   # 报错表情用红色（同预览页 --danger）
+NAME = {"claude": "Claude", "codex": "Codex", "grok": "Grok", "gemini": "Gemini"}
+
+# 对话字幕页（A6）：小智机器人三态表情（真屏幕上是位图动画）
+CHAT_FACES = {
+    "listening": (["[•_•]", "[•‿•]"], "聆听中…"),
+    "thinking":  (["[•~•]", "[•-•]"], "思考中…"),
+    "speaking":  (["[◕‿◕]", "[•▿•]"], "回答中"),
+}
+CHAT_MARK = "\033[38;2;127;212;255m"  # 小智=天蓝（同预览页 --chat）
+
+# 开机彩蛋（A11）：节日当天开机动画的问候语换成彩蛋版
+BOOT_EGGS = {
+    (1, 1):   "🎉 新年快乐！",
+    (10, 24): "1024 程序员节快乐！",
+    (12, 25): "🎄 圣诞快乐！",
+}
 _frame = 0  # 全局帧计数：daemon 每秒推一帧，动画随推送节拍前进
 
 
-def mark(tool_id: str, status: str) -> str:
-    color = ROBOT_COLOR.get(tool_id, "\033[0m")
-    if status == "working":
-        return f"{color}{ROBOT_WORK[_frame % len(ROBOT_WORK)]}\033[0m"
-    return f"{DIM_MARK}{ROBOT_SLEEP}\033[0m"
+def mark(tool_id: str, mood: str) -> str:
+    frames = ROBOT_FACES.get(mood) or ROBOT_FACES["sleep"]
+    face = frames[_frame % len(frames)]
+    if mood == "error":
+        color = ERR_MARK
+    elif mood == "sleep":
+        color = DIM_MARK
+    else:
+        color = ROBOT_COLOR.get(tool_id, "\033[0m")
+    return f"{color}{face}\033[0m"
 HILITE = "\033[7m"   # 反显 = 工作行高亮
 RESET = "\033[0m"
 CLEAR = "\033[2J\033[H"
@@ -69,6 +101,22 @@ def _line(content: str = "", align: str = "<") -> str:
     return "│" + _pad(content, BOX_W, align) + "│"
 
 
+def _wrap(s: str, width: int) -> list:
+    """按终端可见宽度折行（中文 2 列），字幕长句用"""
+    out, cur, w = [], "", 0
+    for ch in s:
+        cw = 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+        if w + cw > width:
+            out.append(cur)
+            cur, w = ch, cw
+        else:
+            cur += ch
+            w += cw
+    if cur:
+        out.append(cur)
+    return out
+
+
 def _title_line(text: str) -> str:
     gap = max(BOX_W - _vwidth(text) - 2, 0)
     left = gap // 2
@@ -89,7 +137,12 @@ def _left_bar(tool_id: str, status: str) -> str:
 
 
 def render(state: dict) -> str:
-    lines = [CLEAR + _title_line("AI 状态摆件（模拟 320×240）")]
+    # 夜间模式（A7）：真机是 BLK PWM 降背光，终端无法调亮度，标题挂 🌙 近似
+    brightness = state.get("brightness", 100)
+    title = "AI 状态摆件（模拟 320×240）"
+    if brightness < 100:
+        title += f"🌙{brightness}%"
+    lines = [CLEAR + _title_line(title)]
     alert = state.get("alert")
     if alert:
         color = "\033[41;97m" if alert["level"] == "warn" else "\033[42;30m"
@@ -106,6 +159,33 @@ def render(state: dict) -> str:
             _line(f"  {bat_line}"),
             _line(f"{state['date']} {state['time']}", "^"),
         ]
+    elif state.get("page") == "chat":
+        # 对话字幕页（A6）：小智三态表情 + 最近几条对话滚动字幕
+        c = state.get("chat") or {}
+        faces, label = CHAT_FACES.get(c.get("state"), CHAT_FACES["listening"])
+        face = f"{CHAT_MARK}{faces[_frame % len(faces)]}{RESET}"
+        lines.append(_line(f" {face} 小智 · {label}"))
+        rows = []
+        for ln in c.get("lines") or []:
+            who = "你" if ln["role"] == "user" else "智"
+            rows += _wrap(f"{who}: {ln['text']}", BOX_W - 2)
+        if not rows:
+            rows = ["（等待对话…）"]
+        for r in rows[-4:]:  # 只显示最近 4 行，近似真屏幕的滚动字幕
+            lines.append(_line(" " + r))
+        lines.append(_line(f"{state['date']} {state['time']}", "^"))
+    elif state.get("page") == "saver":
+        # 屏保页（A10）：深夜空闲的低亮度画面，真机上是像素画 + 呼吸动画；
+        # 终端用 星星闪烁 + 睡眠机器人吐 z 近似呼吸节拍
+        stars = ["·  ✦    ·   ✧    ·", "✧  ·    ✦   ·    ✧"][_frame % 2]
+        zz = ["", "z", "zZ", "z"][_frame % 4]
+        lines += [
+            _line(),
+            _line(f"{DIM_MARK}{stars}{RESET}", "^"),
+            _line(f"{DIM_MARK}[-_-] {zz}{RESET}", "^"),
+            _line(f"{DIM_MARK}{state['time']}{RESET}", "^"),
+            _line(),
+        ]
     elif state.get("page") == "clock":
         w = state.get("weather")
         weather_line = (f"{w['city']} {w['desc']} {w['temp']}° "
@@ -121,7 +201,9 @@ def render(state: dict) -> str:
         if not tools:
             lines.append(_line("（没有运行中的 AI）", "^"))
         for t in tools:
-            m = mark(t["id"], t["status"])
+            # 老版 daemon 不推 mood 字段时，按 status 退化成 工作/睡眠 两态
+            mood = t.get("mood") or ("work" if t["status"] == "working" else "sleep")
+            m = mark(t["id"], mood)
             bar = _left_bar(t["id"], t["status"])
             model = (t["model"] or "—")[:14]  # 320 宽比 240 方屏多出的横向空间，多截几个字符
             pct = t["context_pct"]
@@ -138,11 +220,39 @@ def render(state: dict) -> str:
     return "\n".join(lines)
 
 
+def boot_frames(today: "datetime.date" = None) -> list:
+    """开机动画（A11）：logo 亮起 → 机器人睁眼 → 打招呼；节日换彩蛋问候。
+    真机上电即播，不依赖 daemon，所以放在连接之前。"""
+    today = today or datetime.date.today()
+    greeting = BOOT_EGGS.get((today.month, today.day), "你好！")
+    color = ROBOT_COLOR["claude"]
+    frames = []
+    for face, msg in [("[-_-]", ""), ("[•_•]", ""), (f"{color}[◕‿◕]{RESET}", greeting)]:
+        frames.append("\n".join([
+            CLEAR + _title_line("AI CUBE"),
+            _line(),
+            _line(face, "^"),
+            _line(msg, "^"),
+            _line(),
+            "└" + "─" * BOX_W + "┘",
+        ]))
+    return frames
+
+
+def play_boot():
+    for f in boot_frames():
+        sys.stdout.write(f + "\n")
+        sys.stdout.flush()
+        time.sleep(0.5)
+
+
 def main():
     force_page = sys.argv[1] if len(sys.argv) > 1 else None
-    if force_page and force_page not in ("clock", "system", "overview"):
-        print(f"未知页面「{force_page}」，可选：overview / clock / system")
+    pages = ("clock", "system", "overview", "chat", "saver")
+    if force_page and force_page not in pages:
+        print(f"未知页面「{force_page}」，可选：{' / '.join(pages)}")
         sys.exit(1)
+    play_boot()
     print(f"连接采集器 {HOST}:{PORT} …")
     try:
         sock = socket.create_connection((HOST, PORT), timeout=5)

@@ -22,10 +22,12 @@
 
     --claude: #ff8a5c;
     --codex: #2fe3a8;
+    --gemini: #6c9eff;
     --grok: #c3cdda;
     --danger: #ff4d5e;
     --good: #33e07a;
     --amber: #ffb454;
+    --chat: #7fd4ff;
 
     --font-sans: "Segoe UI", ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
     --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Consolas, "SFMono-Regular", Menlo, monospace;
@@ -203,6 +205,22 @@
     text-shadow: 0 0 6px var(--rc), 0 0 14px color-mix(in srgb, var(--rc) 65%, transparent);
     box-shadow: 0 0 10px -1px var(--rc);
   }
+
+  /* ---- A8 表情系统：mood 由 daemon 推导（报错皱眉 > 上下文快满冒汗 > 工作 > 睡眠），
+     与 sim_cube.py 的 ROBOT_FACES 一一对应。冒汗档在表情右上角挂一滴汗珠；
+     报错档整个表情变红（同 --danger，即上下文条 ≥80% 的红）。 ---- */
+  .face { position: relative; }
+  .tile-card[data-mood="sweat"] .face::after {
+    content: "💧"; position: absolute; top: -18%; right: -16%; font-size: .5em;
+    filter: drop-shadow(0 0 3px rgba(108,158,255,.8));
+    animation: drip 1.2s ease-in-out infinite;
+  }
+  @keyframes drip { 0%,100% { transform: translateY(0); opacity: .55; } 50% { transform: translateY(2px); opacity: 1; } }
+  .tile-card[data-mood="error"] .face {
+    color: var(--danger); border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+    text-shadow: 0 0 6px var(--danger), 0 0 14px color-mix(in srgb, var(--danger) 65%, transparent);
+    box-shadow: 0 0 10px -1px var(--danger);
+  }
   .t-name { font-weight: 700; letter-spacing: .05em; color: #7d8594; line-height: 1; }
   .working .t-name { color: #f2f4f8; text-shadow: 0 0 8px color-mix(in srgb, var(--rc) 55%, transparent); }
   .t-model {
@@ -259,6 +277,75 @@
   }
   .led-bar i.on { background: var(--rc, var(--claude)); box-shadow: 0 0 5px var(--rc, var(--claude)); border-color: transparent; }
   .led-bar.hot i.on { background: var(--danger); box-shadow: 0 0 6px var(--danger); }
+
+  /* ---- 对话字幕页（A6）：小智机器人三态表情 + 滚动字幕 ---- */
+  .chat-page { gap: 8px; }
+  .chat-head { display: flex; align-items: center; gap: 9px; flex: none; }
+  .chat-face {
+    width: 40px; height: 40px; border-radius: 4px; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700; letter-spacing: -1px;
+    background: #0e1118; color: var(--chat);
+    border: 1px solid color-mix(in srgb, var(--chat) 55%, transparent);
+    text-shadow: 0 0 6px var(--chat), 0 0 14px color-mix(in srgb, var(--chat) 65%, transparent);
+    box-shadow: 0 0 10px -1px var(--chat);
+  }
+  .chat-title { display: flex; flex-direction: column; gap: 3px; }
+  .chat-name { font-size: 13px; font-weight: 700; letter-spacing: .08em; color: #f2f4f8; }
+  .chat-state { font-size: 10px; letter-spacing: .1em; color: #8891a1; }
+  .chat-lines {
+    flex: 1; display: flex; flex-direction: column; justify-content: flex-end;
+    gap: 5px; overflow: hidden; min-height: 0;
+  }
+  .chat-line { font-size: 11.5px; line-height: 1.45; color: #cfd8e6; }
+  .chat-line b { font-weight: 700; margin-right: 4px; }
+  .chat-line.user b { color: #7fa8ff; }
+  .chat-line.ai b { color: var(--good); }
+  .chat-cursor { display: inline-block; color: var(--chat); animation: blink 1s steps(1) infinite; }
+
+  /* ---- 夜间模式（A7）：真机是 BLK 引脚 PWM 降背光（23:00~7:00 自动 25%），
+     这里用整屏 brightness 滤镜近似——背光变暗时横幅、字幕一起变暗才符合物理 ---- */
+  .screen.night { filter: brightness(.3); }
+  .moon {
+    position: absolute; top: 4px; right: 7px; z-index: 6; font-size: 10px;
+    display: none; pointer-events: none;
+  }
+  .screen.night .moon { display: block; }
+
+  /* ---- 屏保页（A10）：深夜空闲的低亮度呼吸画面。daemon 只在
+     夜间背光时段 + 全部空闲 时切入，替代 时钟⇄系统 轮换 ---- */
+  .saver-page { align-items: center; justify-content: center; gap: 10px; }
+  .saver-stars { display: flex; gap: 26px; font-size: 10px; color: #3a4150; }
+  .saver-stars span { animation: twinkle 2.6s ease-in-out infinite; }
+  .saver-stars span:nth-child(2) { animation-delay: .9s; }
+  .saver-stars span:nth-child(3) { animation-delay: 1.7s; }
+  @keyframes twinkle { 0%,100% { opacity: .25; } 50% { opacity: 1; } }
+  .saver-robot {
+    font-family: var(--font-mono); font-size: 21px; font-weight: 700;
+    color: #4b5262; animation: breathe-slow 3.2s ease-in-out infinite;
+  }
+  .saver-zz { font-size: 11px; color: #3a4150; animation: breathe-slow 3.2s ease-in-out infinite; }
+  @keyframes breathe-slow { 0%,100% { opacity: .35; } 50% { opacity: .8; } }
+  .saver-time { font-size: 15px; letter-spacing: .1em; color: #565e6e; font-variant-numeric: tabular-nums; }
+
+  /* ---- 开机动画（A11）：上电后、连上 daemon 前的本地画面；节日换彩蛋问候 ---- */
+  .boot {
+    position: absolute; inset: 0; z-index: 7; background: #030405;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 9px; opacity: 0; pointer-events: none; transition: opacity .35s ease;
+  }
+  .boot.play { opacity: 1; }
+  .boot-logo {
+    font-size: 17px; font-weight: 700; letter-spacing: .34em; color: var(--amber);
+    text-shadow: 0 0 10px color-mix(in srgb, var(--amber) 70%, transparent);
+    animation: boot-in .7s ease-out;
+  }
+  .boot-face {
+    font-family: var(--font-mono); font-size: 19px; font-weight: 700; color: var(--claude);
+    text-shadow: 0 0 8px var(--claude);
+  }
+  .boot-msg { font-size: 12px; color: #cfd8e6; letter-spacing: .06em; min-height: 1.2em; }
+  @keyframes boot-in { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
   /* ---- 时钟页：琥珀色 LED 数码钟质感 ---- */
   .clock-page { align-items: center; justify-content: center; gap: 4px; text-align: center; }
@@ -323,6 +410,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .cube-led, .banner, .banner.warn { animation: none; transition: none; }
+    .tile-card[data-mood="sweat"] .face::after { animation: none; }
   }
 </style>
 </head>
@@ -332,18 +420,19 @@
   <header>
     <p class="eyebrow">AI Status Cube · 屏幕预览（田字格布局）</p>
     <h1>总览页改成按工具数量切格子</h1>
-    <p class="sub">1 个工具在跑就整屏都是它，2 个左右对切，3 个按田字格 2×2 分布（第 4 格留空，给以后可能装的第 4 个工具）。格子越大，机器人图标、字号、上下文条分辨率都跟着放大，不是简单缩放。下方"总览工具数"按钮可以切三种情况看效果。</p>
+    <p class="sub">1 个工具在跑就整屏都是它，2 个左右对切，3 个按田字格 2×2 分布（第 4 格留空），4 个（Claude / Codex / Gemini / Grok 全在跑）正好填满田字格。格子越大，机器人图标、字号、上下文条分辨率都跟着放大，不是简单缩放。下方"总览工具数"按钮可以切四种情况看效果。</p>
   </header>
 
   <div class="cube">
     <span class="cube-led" aria-hidden="true"></span>
-    <div class="screen">
+    <div class="screen" id="screen">
+      <span class="moon" aria-hidden="true">🌙 25%</span>
       <div class="banner" id="banner"></div>
 
       <!-- 总览页：三种田字格布局，按工具数量切换显示 -->
       <div class="page" data-page="overview">
         <div class="ov-grid c1" data-count="1">
-          <div class="tile-card working" data-tool="claude" style="--rc: var(--claude)">
+          <div class="tile-card working" data-tool="claude" data-mood="work" style="--rc: var(--claude)">
             <span class="badge">×2</span>
             <span class="face">•‿•</span>
             <span class="t-name">CLAUDE</span>
@@ -356,7 +445,7 @@
         </div>
 
         <div class="ov-grid c2" data-count="2">
-          <div class="tile-card working" data-tool="claude" style="--rc: var(--claude)">
+          <div class="tile-card working" data-tool="claude" data-mood="work" style="--rc: var(--claude)">
             <span class="badge">×2</span>
             <span class="face">•‿•</span>
             <span class="t-name">CLAUDE</span>
@@ -366,8 +455,9 @@
               <span class="pct">62%</span>
             </span>
           </div>
-          <div class="tile-card" data-tool="codex" style="--rc: var(--codex)">
-            <span class="face">-_-</span>
+          <!-- Codex 上下文 85% ≥ 80%：即使空闲也按规则冒汗（daemon 推导的 mood=sweat） -->
+          <div class="tile-card" data-tool="codex" data-mood="sweat" style="--rc: var(--codex)">
+            <span class="face">•⌓•</span>
             <span class="t-name">CODEX</span>
             <span class="t-model">gpt-5.1-codex</span>
             <span class="ctxrow">
@@ -378,7 +468,7 @@
         </div>
 
         <div class="ov-grid c3" data-count="3" hidden>
-          <div class="tile-card working" data-tool="claude" style="--rc: var(--claude)">
+          <div class="tile-card working" data-tool="claude" data-mood="work" style="--rc: var(--claude)">
             <span class="badge">×2</span>
             <span class="face">•‿•</span>
             <span class="t-name">CLAUDE</span>
@@ -388,8 +478,9 @@
               <span class="pct">62%</span>
             </span>
           </div>
-          <div class="tile-card" data-tool="codex" style="--rc: var(--codex)">
-            <span class="face">-_-</span>
+          <!-- Codex 上下文 85% ≥ 80%：即使空闲也按规则冒汗（daemon 推导的 mood=sweat） -->
+          <div class="tile-card" data-tool="codex" data-mood="sweat" style="--rc: var(--codex)">
+            <span class="face">•⌓•</span>
             <span class="t-name">CODEX</span>
             <span class="t-model">gpt-5.1-codex</span>
             <span class="ctxrow">
@@ -397,7 +488,7 @@
               <span class="pct hot">85%</span>
             </span>
           </div>
-          <div class="tile-card" data-tool="grok" style="--rc: var(--grok)">
+          <div class="tile-card" data-tool="grok" data-mood="sleep" style="--rc: var(--grok)">
             <span class="face">-_-</span>
             <span class="t-name">GROK</span>
             <span class="t-model">grok-4-fast</span>
@@ -407,6 +498,48 @@
             </span>
           </div>
           <div class="tile-card empty" aria-hidden="true"></div>
+        </div>
+
+        <!-- 4 个工具：复用 c3 的 2×2 田字格与字号档位，第 4 格由第 4 位的 Gemini 填上 -->
+        <div class="ov-grid c3" data-count="4" hidden>
+          <div class="tile-card working" data-tool="claude" data-mood="work" style="--rc: var(--claude)">
+            <span class="badge">×2</span>
+            <span class="face">•‿•</span>
+            <span class="t-name">CLAUDE</span>
+            <span class="t-model">sonnet-5</span>
+            <span class="ctxrow">
+              <span class="led-bar" style="--rc: var(--claude)"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>
+              <span class="pct">62%</span>
+            </span>
+          </div>
+          <!-- Codex 上下文 85% ≥ 80%：即使空闲也按规则冒汗（daemon 推导的 mood=sweat） -->
+          <div class="tile-card" data-tool="codex" data-mood="sweat" style="--rc: var(--codex)">
+            <span class="face">•⌓•</span>
+            <span class="t-name">CODEX</span>
+            <span class="t-model">gpt-5.1-codex</span>
+            <span class="ctxrow">
+              <span class="led-bar hot"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
+              <span class="pct hot">85%</span>
+            </span>
+          </div>
+          <div class="tile-card" data-tool="grok" data-mood="sleep" style="--rc: var(--grok)">
+            <span class="face">-_-</span>
+            <span class="t-name">GROK</span>
+            <span class="t-model">grok-4-fast</span>
+            <span class="ctxrow">
+              <span class="led-bar" style="--rc: var(--grok)"><i></i><i></i><i></i><i></i><i></i></span>
+              <span class="pct">8%</span>
+            </span>
+          </div>
+          <div class="tile-card" data-tool="gemini" data-mood="sleep" style="--rc: var(--gemini)">
+            <span class="face">-_-</span>
+            <span class="t-name">GEMINI</span>
+            <span class="t-model">gemini-3-pro</span>
+            <span class="ctxrow">
+              <span class="led-bar" style="--rc: var(--gemini)"><i class="on"></i><i></i><i></i><i></i><i></i></span>
+              <span class="pct">24%</span>
+            </span>
+          </div>
         </div>
 
         <div class="ov-foot">07-13 MON · 14:32</div>
@@ -444,6 +577,39 @@
         </div>
         <div class="foot-time">07-13 MON · 14:32</div>
       </div>
+
+      <!-- 对话字幕页（A6）：语音对话进行中凌驾于常规页面，静默 10 秒自动退出。
+           小智表情三态：聆听/思考/回答；字幕由 daemon 的 /chat 入口打点推送 -->
+      <div class="page chat-page" data-page="chat" hidden>
+        <div class="chat-head">
+          <span class="chat-face" id="chatFace">◕‿◕</span>
+          <span class="chat-title">
+            <span class="chat-name">小智</span>
+            <span class="chat-state" id="chatState">回答中</span>
+          </span>
+        </div>
+        <div class="chat-lines">
+          <div class="chat-line user"><b>你</b>今天天气怎么样？</div>
+          <div class="chat-line ai"><b>智</b>深圳多云，现在 31 度，今天 26 到 33 度。</div>
+          <div class="chat-line user"><b>你</b>Claude 干完了吗？</div>
+          <div class="chat-line ai"><b>智</b>还在跑，上下文用了 62%，两个会话都在工作中。<span class="chat-cursor">▍</span></div>
+        </div>
+        <div class="foot-time">07-13 MON · 14:32</div>
+      </div>
+
+      <!-- 屏保页（A10）：夜间空闲时 daemon 推 page:"saver"，通常与夜间背光 25% 同时出现 -->
+      <div class="page saver-page" data-page="saver" hidden>
+        <div class="saver-stars"><span>✦</span><span>·</span><span>✧</span></div>
+        <div class="saver-robot">[-_-]<span class="saver-zz"> zZ</span></div>
+        <div class="saver-time">01:30</div>
+      </div>
+
+      <!-- 开机动画（A11）：覆盖层，页面加载时自动播一遍，可用下方按钮重播 -->
+      <div class="boot" id="bootOverlay" aria-hidden="true">
+        <div class="boot-logo">AI CUBE</div>
+        <div class="boot-face" id="bootFace">[-_-]</div>
+        <div class="boot-msg" id="bootMsg"></div>
+      </div>
     </div>
   </div>
 
@@ -454,6 +620,8 @@
         <button data-page-btn="overview" class="active">总览页</button>
         <button data-page-btn="clock">时钟页</button>
         <button data-page-btn="system">系统页</button>
+        <button data-page-btn="chat">对话页</button>
+        <button data-page-btn="saver">屏保页</button>
       </div>
     </div>
     <div class="group">
@@ -462,16 +630,18 @@
         <button data-ovcount-btn="1">1 个 · 整屏</button>
         <button data-ovcount-btn="2" class="active">2 个 · 对切</button>
         <button data-ovcount-btn="3">3 个 · 田字格</button>
+        <button data-ovcount-btn="4">4 个 · 满格</button>
       </div>
     </div>
     <div class="group">
-      <!-- 状态驱动动画演示，参考 pengchujin/esp8266-ai 的 loop() 逻辑：
-           只有 working 才推进动画帧，idle 定格。不满意可以整段删掉，
-           删除范围见下方 JS 里的「状态驱动动画 START/END」注释块，以及这个 .group。 -->
-      <span class="group-label">Claude 动画状态（参考 esp8266-ai 状态驱动）</span>
-      <div class="btn-row" id="claudeStateBtns">
-        <button data-claude-state-btn="working" class="active">● 工作中（播放动画）</button>
-        <button data-claude-state-btn="idle">○ 空闲（定格）</button>
+      <!-- A8 表情系统演示：mood 由 daemon 推导，优先级 报错 > 冒汗 > 工作 > 睡眠。
+           动画沿用 esp8266-ai 的状态驱动思路：mood 决定帧集合，单帧的（睡眠）天然定格。 -->
+      <span class="group-label">Claude 表情状态（A8：按 AI 状态换表情）</span>
+      <div class="btn-row" id="claudeMoodBtns">
+        <button data-claude-mood-btn="work" class="active">● 工作</button>
+        <button data-claude-mood-btn="sleep">○ 空闲</button>
+        <button data-claude-mood-btn="sweat">💧 快满</button>
+        <button data-claude-mood-btn="error">× 报错</button>
       </div>
     </div>
     <div class="group">
@@ -482,14 +652,47 @@
         <button data-alert-btn="good">100% 请拔线</button>
       </div>
     </div>
+    <div class="group">
+      <!-- A6 演示：小智三态表情，对应 daemon /chat 的 state 字段 -->
+      <span class="group-label">小智对话状态（A6，见「对话页」）</span>
+      <div class="btn-row" id="chatStateBtns">
+        <button data-chat-state-btn="listening">👂 聆听</button>
+        <button data-chat-state-btn="thinking">💭 思考</button>
+        <button data-chat-state-btn="speaking" class="active">💬 回答</button>
+      </div>
+    </div>
+    <div class="group">
+      <!-- A7 演示：真机 23:00~7:00 自动降背光到 25%（config.NIGHT_START/END） -->
+      <span class="group-label">背光（A7：夜间 23:00~7:00 自动降到 25%）</span>
+      <div class="btn-row" id="nightBtns">
+        <button data-night-btn="day" class="active">☀️ 白天 100%</button>
+        <button data-night-btn="night">🌙 夜间 25%</button>
+      </div>
+    </div>
+    <div class="group">
+      <!-- A11：真机上电即播（不依赖 daemon）；节日日期问候语换彩蛋版 -->
+      <span class="group-label">开机动画（A11：节日日期附彩蛋问候）</span>
+      <div class="btn-row" id="bootBtns">
+        <button data-boot-btn="normal">▶ 重播</button>
+        <button data-boot-btn="egg">🎉 彩蛋版（如 1024）</button>
+      </div>
+    </div>
   </div>
 
   <footer>
     设计参考：Tidbyt（retro pixel display，tidbyt.com）／ Divoom Pixoo（像素艺术屏，divoom.com）。
-    总览页的田字格切法是这版新加的：格子数随「正在运行的工具数」变化，不是固定网格缩放。
-    这是 <code>sim_cube.py</code> 的重新设计预览，尚未回写代码——确认方向后我再把同样的排版逻辑
-    搬回 <code>sim_cube.py</code> 和真机固件规划里。机器人表情每 550ms 轮播一帧，对应 daemon 每秒
-    推送一帧的动画节拍。
+    总览页的田字格切法：格子数随「正在运行的工具数」变化（1 整屏 / 2 对切 / 3 田字格留空格 /
+    4 满格），不是固定网格缩放。该布局已确认为真机固件的显示基准（见 docs/PLAN.md 阶段三）；
+    <code>sim_cube.py</code> 是终端字符版，以每工具一行近似。机器人表情每 550ms 轮播一帧，
+    对应 daemon 每秒推送一帧的动画节拍。表情四档（A8）：工作轮播 / 空闲闭眼 /
+    上下文 ≥80% 冒汗（挂汗珠）/ 报错皱眉（红色，POST <code>/event</code> 打点后保持 30 秒），
+    优先级 报错 &gt; 冒汗 &gt; 工作 &gt; 睡眠。对话字幕页（A6）：任何脚本 POST
+    <code>/chat</code> 即切入，滚动显示最近对话，静默 10 秒自动退回；小智表情
+    聆听/思考/回答三态。夜间模式（A7）：daemon 每帧推 <code>brightness</code>，
+    23:00~7:00 降到 25%，真机映射 BLK 引脚 PWM，这里以整屏变暗近似。
+    屏保页（A10）：夜间 + 全部空闲时替代时钟/系统轮换，呼吸动画 + 小字时间，
+    配合夜间背光看效果最准。开机动画（A11）：上电本地播放，不依赖 daemon；
+    元旦 / 1024 / 圣诞当天问候语换彩蛋版。
   </footer>
 </div>
 
@@ -534,33 +737,36 @@
   });
 
   // ============================================================
-  // 状态驱动动画 START —— 参考 github.com/pengchujin/esp8266-ai 的 loop() 逻辑：
-  // 它的固件里，机器人 sprite 只有在对应工具状态是 "working" 时才推进帧号
-  // （drawClaudeSprite(claudeFrame++)），idle 时定格在静止帧，不消耗动画计时器。
-  // 这里用文字表情近似位图精灵帧，照搬的是「working 才推帧、idle 定格」这个状态
-  // 判断逻辑，不是它的帧率——它是真实位图精灵，120ms/~8fps 换一帧很顺滑；我们是文字
-  // 表情符号，550ms 换一次才不会看着闪烁。如果这版效果不满意，把这一整段
-  // （到下面的 END 注释为止）连同上面控制面板里「Claude 动画状态」那个 .group 删掉，
-  // 再把这段替换回最简单的「所有 .face 固定不动」即可，不影响其他任何功能。
-  //
-  // 判断某个机器人当前是否在「工作中」：看它外层 .tile-card 有没有 .working 类——
-  // 这个类同时也驱动着发光边框/高亮文字这些视觉效果，天然和「有没有动画」共用一个状态源。
-  function isWorking(faceEl) {
+  // A8 表情系统（状态驱动动画）START
+  // 帧推进思路来自 github.com/pengchujin/esp8266-ai 的 loop()：动画帧只随状态走。
+  // 这里升级为 mood 四档（与 daemon 的 models.aggregate、sim_cube.py 的 ROBOT_FACES
+  // 一一对应）：work 工作轮播 / sweat 上下文≥80% 冒汗 / error 报错皱眉（保持 30 秒）/
+  // sleep 空闲闭眼。sleep 只有一帧，天然定格，等价于旧版「idle 不推帧」。
+  // 文字表情 550ms 换一帧才不闪烁（真实位图精灵可以更快）。
+  var MOOD_FRAMES = {
+    work:  ['•‿•', '•▿•', '•‿•', '◕‿◕'],
+    sweat: ['•⌓•', '˙⌓˙'],
+    error: ['>_<', '>_<', '×_×'],
+    sleep: ['-_-']
+  };
+
+  function moodOf(faceEl) {
     var card = faceEl.closest('.tile-card');
-    return !!(card && card.classList.contains('working'));
+    return (card && card.getAttribute('data-mood')) || 'sleep';
   }
 
-  var FRAMES = ['•‿•', '•▿•', '•‿•', '◕‿◕']; // 工作中轮播的表情帧
-  var IDLE_FACE = '-_-';                      // 空闲定格表情，等价于 esp8266-ai 里的静止帧
+  function faceFor(mood, idx) {
+    var frames = MOOD_FRAMES[mood] || MOOD_FRAMES.sleep;
+    return frames[idx % frames.length];
+  }
+
   var frameIdx = 0;
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function tickAnimation() {
-    frameIdx = (frameIdx + 1) % FRAMES.length;
+    frameIdx++;
     document.querySelectorAll('.face').forEach(function (el) {
-      // 只有 working 的机器人才吃到新帧；idle 的每次 tick 都被强制按回定格表情，
-      // 对应固件里「不满足 working 条件就不进入推帧分支」的效果。
-      el.textContent = isWorking(el) ? FRAMES[frameIdx] : IDLE_FACE;
+      el.textContent = faceFor(moodOf(el), frameIdx);
     });
   }
 
@@ -568,29 +774,121 @@
     setInterval(tickAnimation, 550);
   } else {
     document.querySelectorAll('.face').forEach(function (el) {
-      el.textContent = isWorking(el) ? FRAMES[0] : IDLE_FACE;
+      el.textContent = faceFor(moodOf(el), 0);
     });
   }
 
-  // 演示用开关：手动切 Claude 的 working/idle，实时看动画「开始播放」和「定格」的区别。
-  // 三种田字格布局（c1/c2/c3）里都有 Claude 的卡片，用 data-tool="claude" 一起打标记，
-  // 切一次三处同步变，模拟「这是同一个工具，不管当前显示哪种布局，状态都是同一份」。
-  var claudeStateBtns = document.querySelectorAll('[data-claude-state-btn]');
+  // 演示用开关：手动切 Claude 的四档表情。所有布局里的 Claude 卡片用
+  // data-tool="claude" 一起打标记，切一次全部同步变（同一个工具只有一份状态）。
+  // 「快满」档同时演示上下文联动：百分比换成 87% 并变红、进度条点亮到 ≥80%，
+  // 对应 daemon 的规则「上下文 ≥ CTX_SWEAT_PCT 自动冒汗」；其他档还原 62%。
+  var claudeMoodBtns = document.querySelectorAll('[data-claude-mood-btn]');
   var claudeTiles = document.querySelectorAll('[data-tool="claude"]');
-  claudeStateBtns.forEach(function (b) {
+  claudeMoodBtns.forEach(function (b) {
     b.addEventListener('click', function () {
-      claudeStateBtns.forEach(function (x) { x.classList.remove('active'); });
+      claudeMoodBtns.forEach(function (x) { x.classList.remove('active'); });
       b.classList.add('active');
-      var working = b.getAttribute('data-claude-state-btn') === 'working';
+      var mood = b.getAttribute('data-claude-mood-btn');
       claudeTiles.forEach(function (t) {
-        t.classList.toggle('working', working);
+        t.setAttribute('data-mood', mood);
+        t.classList.toggle('working', mood !== 'sleep');
+        var pct = t.querySelector('.pct');
+        if (pct) {
+          pct.textContent = mood === 'sweat' ? '87%' : '62%';
+          pct.classList.toggle('hot', mood === 'sweat');
+        }
+        var bar = t.querySelector('.led-bar');
+        if (bar) {
+          bar.classList.toggle('hot', mood === 'sweat');
+          var cells = bar.querySelectorAll('i');
+          cells.forEach(function (c, i) {
+            if (c.dataset.on === undefined) c.dataset.on = c.classList.contains('on') ? '1' : '0';
+            var on = mood === 'sweat' ? i < cells.length - 1 : c.dataset.on === '1';
+            c.classList.toggle('on', on);
+          });
+        }
         var face = t.querySelector('.face');
-        if (face) face.textContent = working ? FRAMES[frameIdx] : IDLE_FACE;
+        if (face) face.textContent = faceFor(mood, frameIdx);
       });
     });
   });
-  // 状态驱动动画 END
+  // A8 表情系统 END
   // ============================================================
+
+  // ---- A6 对话字幕页：小智三态表情（与 sim_cube.py 的 CHAT_FACES 一一对应）----
+  var CHAT_FRAMES = {
+    listening: ['•_•', '•‿•'],
+    thinking:  ['•~•', '•-•'],
+    speaking:  ['◕‿◕', '•▿•']
+  };
+  var CHAT_LABELS = { listening: '聆听中…', thinking: '思考中…', speaking: '回答中' };
+  var chatState = 'speaking';
+  var chatFace = document.getElementById('chatFace');
+  var chatStateLabel = document.getElementById('chatState');
+
+  function tickChatFace(idx) {
+    var frames = CHAT_FRAMES[chatState];
+    chatFace.textContent = frames[idx % frames.length];
+  }
+
+  document.querySelectorAll('[data-chat-state-btn]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('[data-chat-state-btn]').forEach(function (x) { x.classList.remove('active'); });
+      b.classList.add('active');
+      chatState = b.getAttribute('data-chat-state-btn');
+      chatStateLabel.textContent = CHAT_LABELS[chatState];
+      tickChatFace(frameIdx);
+      // 顺手把预览切到对话页，省得还要再点一次
+      document.querySelector('[data-page-btn="chat"]').click();
+    });
+  });
+
+  // 小智表情与机器人表情共用同一个 550ms 节拍
+  if (!reduceMotion) {
+    setInterval(function () { tickChatFace(frameIdx); }, 550);
+  } else {
+    tickChatFace(0);
+  }
+
+  // ---- A11 开机动画：与 sim_cube.py 的 boot_frames 同一套帧
+  //（logo 亮起 → 机器人睁眼 → 打招呼），节日日期问候语换彩蛋版 ----
+  var BOOT_SEQ = ['[-_-]', '[•_•]', '[◕‿◕]'];
+  var bootOverlay = document.getElementById('bootOverlay');
+  var bootFace = document.getElementById('bootFace');
+  var bootMsg = document.getElementById('bootMsg');
+  var bootTimers = [];
+
+  function playBoot(egg) {
+    bootTimers.forEach(clearTimeout); bootTimers = [];
+    bootOverlay.classList.add('play');
+    bootMsg.textContent = '';
+    BOOT_SEQ.forEach(function (face, i) {
+      bootTimers.push(setTimeout(function () {
+        bootFace.textContent = face;
+        if (i === BOOT_SEQ.length - 1) {
+          bootMsg.textContent = egg ? '🎉 1024 程序员节快乐！' : '你好！';
+        }
+      }, i * 500));
+    });
+    bootTimers.push(setTimeout(function () { bootOverlay.classList.remove('play'); }, 2300));
+  }
+
+  document.querySelectorAll('[data-boot-btn]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      playBoot(b.getAttribute('data-boot-btn') === 'egg');
+    });
+  });
+  if (!reduceMotion) { playBoot(false); }  // 打开页面自动播一遍，模拟上电
+
+  // ---- A7 夜间模式：真机是 BLK PWM 降背光，这里用 brightness 滤镜近似 ----
+  var screen = document.getElementById('screen');
+  document.querySelectorAll('[data-night-btn]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('[data-night-btn]').forEach(function (x) { x.classList.remove('active'); });
+      b.classList.add('active');
+      screen.classList.toggle('night', b.getAttribute('data-night-btn') === 'night');
+    });
+  });
 </script>
 </body>
 </html>

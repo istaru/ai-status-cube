@@ -18,11 +18,12 @@ class SessionInfo:
 @dataclass
 class ToolStatus:
     """摆件上一行的内容"""
-    tool: str                  # claude / codex / grok
+    tool: str                  # claude / codex / grok / gemini
     status: str = "offline"    # working / idle / offline
     model: str = ""
     context_pct: int = 0
     sessions: int = 0          # 会话数角标
+    mood: str = "sleep"        # 机器人表情：work / sleep / sweat / error（A8）
 
     def to_dict(self) -> dict:
         return {
@@ -31,6 +32,7 @@ class ToolStatus:
             "model": self.model,
             "context_pct": self.context_pct,
             "sessions": self.sessions,
+            "mood": self.mood,
         }
 
 
@@ -39,9 +41,10 @@ class CollectorState:
     """一个采集器插件维护的会话集合，聚合逻辑统一在这里实现"""
     tool: str
     sessions: dict = field(default_factory=dict)  # session_id -> SessionInfo
+    error_until: float = 0.0   # 报错皱眉的保持截止时刻（Unix 时间，0 = 无报错）
 
     def aggregate(self, now: float, working_window: float, expire: float,
-                  process_alive: bool) -> ToolStatus:
+                  process_alive: bool, sweat_pct: int = 80) -> ToolStatus:
         # 清理过期会话
         for sid in [s for s, info in self.sessions.items()
                     if now - info.last_update > expire]:
@@ -62,4 +65,10 @@ class CollectorState:
         working = any(now - s.last_update <= working_window
                       for s in self.sessions.values())
         st.status = "working" if working else "idle"
+        # 表情优先级：报错皱眉 > 上下文快满冒汗 > 工作 > 睡眠（A8）
+        st.mood = "work" if working else "sleep"
+        if st.context_pct >= sweat_pct:
+            st.mood = "sweat"
+        if now < self.error_until:
+            st.mood = "error"
         return st

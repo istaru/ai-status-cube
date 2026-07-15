@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 .DS_Store
 nohup.out
+.vscode/settings.json
+
+# 固件
+firmware/include/secrets.h
+firmware/.pio/

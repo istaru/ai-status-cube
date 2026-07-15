@@ -100,6 +100,10 @@
 3. 接线时额外约束：屏(SPI) + 双 I2S + 按钮后可用引脚趋紧，后续加摄像头等大件
    前要提前规划（见 `docs/FEATURES.md` 硬件边界）。
 
+固件代码里的引脚唯一定义处是 `firmware/include/tft_setup.h`（当前为占位值，
+已避开 S3 的 strapping/USB/八线 PSRAM 引脚），实物核对后回填那里即可，
+本节同步登记最终接线表。
+
 ## 引用来源
 
 - 采购清单与阶段流程：`docs/PLAN.md`

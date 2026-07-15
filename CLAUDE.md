@@ -21,3 +21,17 @@
   仓库配置相关问题前必须先用 `git remote -v` 等命令实际确认，不要凭印象断言
   （曾错误声称"没有配置远程"）。
 - 本机没有安装 `gh` CLI，GitHub 操作用 git 命令完成。
+
+## Agent skills
+
+### 议题跟踪器
+
+本仓库的议题与规格以本地 Markdown 存放在 `.scratch/` 下。见 `docs/agents/issue-tracker.md`。
+
+### 分流标签
+
+五个规范分流角色使用默认同名标签。见 `docs/agents/triage-labels.md`。
+
+### 领域文档
+
+单上下文布局：根目录 `CONTEXT.md` + `docs/adr/`。见 `docs/agents/domain.md`。

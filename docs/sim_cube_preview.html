@@ -730,8 +730,8 @@
       b.classList.add('active');
       var v = b.getAttribute('data-alert-btn');
       banner.className = 'banner';
-      if (v === 'warn') { banner.classList.add('show', 'warn'); banner.textContent = '电量低，请充电'; }
-      else if (v === 'good') { banner.classList.add('show', 'good'); banner.textContent = '电量已满，请拔充电器'; }
+      if (v === 'warn') { banner.classList.add('show', 'warn'); banner.textContent = '电量 18%，请充电'; }
+      else if (v === 'good') { banner.classList.add('show', 'good'); banner.textContent = '已充满，请拔充电器'; }
       else { banner.textContent = ''; }
     });
   });

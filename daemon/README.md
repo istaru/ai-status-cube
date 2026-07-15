@@ -104,4 +104,7 @@ python3 -m unittest discover -s tests   # 状态帧契约与展示决策的回�
 
 ## 配置
 
-端口、阈值全部集中在 `aicube_daemon/config.py`。
+跨模块共用的端口、阈值集中在 `aicube_daemon/config.py`。个别采集器/后台线程
+的私有节拍常量就近定义在自己的模块里，未收编：`collectors/codex.py` 与
+`collectors/gemini.py` 的 `_SCAN_INTERVAL`（目录扫描间隔）、`gemini.py` 的
+`_SETTINGS_TTL`（模型名缓存有效期）、`sysmon.py` 的 `REFRESH`（系统信息采样间隔）。

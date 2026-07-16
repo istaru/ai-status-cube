@@ -24,6 +24,33 @@ Grok       ──（占位，未安装）─────────────
 Gemini CLI ──~/.gemini/tmp 活动判定─────────┘
 ```
 
+### 代码组织
+
+```
+aicube_daemon/
+  main.py       — 主循环：接线与节拍，每 PUSH_INTERVAL 秒采集 → FrameData → 推送
+  frame.py      — 状态帧权威定义：FrameBuilder.__call__(FrameData) 组装帧，
+                  FrameData 是 6 个命名域的数据类（now/dt/tools/weather/system/chat）
+  models.py     — 领域模型：ToolStatus / SessionInfo / CollectorState.aggregate()（三线程编排）
+  config.py     — 全局配置（端口/阈值/路径）
+  server.py     — 网络层：TCP 推送 / HTTP 接收 / UDP 发现广播
+  procutil.py   — 跨平台进程检测
+  chat.py       — 对话字幕服务
+  weather.py    — 天气模块（Open-Meteo，无 key）
+  sysmon.py     — 系统监控：SysMonService（实例方法采样，无模块级全局状态）
+  collectors/
+    __init__.py — Collector ABC
+    claude.py   — Claude Code 采集器
+    codex.py    — Codex CLI 采集器
+    gemini.py   — Gemini CLI 采集器（按公开数据布局预实现）
+    grok.py     — 占位插件
+  __init__.py   — 包入口
+  __main__.py   — python3 -m aicube_daemon
+
+tests/
+  test_frame.py — 状态帧契约与展示决策的回归防线
+```
+
 - **Claude**：`hooks/claude-statusline-forward.sh` 已挂入 `~/.claude/settings.json`
   的 `statusLine`，每次刷新把 JSON 异步转发给 daemon（daemon 不在也不影响显示）。
 - **Codex**：旁路解析 `~/.codex/sessions/**/rollout-*.jsonl`（模型名 + token_count
@@ -80,14 +107,16 @@ curl -s -X POST http://127.0.0.1:8463/event \
 ## 推送协议（状态帧）
 
 TCP :8462 上每秒推一行 JSON（换行分隔）。**权威定义在 `aicube_daemon/frame.py`
-的 `FrameBuilder.tick()`**（全部字段在同一处组装），字段形状由
-`tests/test_frame.py` 的契约测试锁定。速查：
+的 `FrameBuilder._assemble()`**（全部字段在同一处组装），字段形状由
+`tests/test_frame.py` 的契约测试锁定。入口是 `builder(FrameData(...))` 或向后
+兼容的 `builder.tick(...)`。速查：
 
 | 字段 | 类型 | 含义 |
 |---|---|---|
 | `type` | str | 恒为 `"state"` |
 | `page` | str | `overview` / `clock` / `system` / `chat` / `saver` |
 | `time` / `date` | str | `"14:32"` / `"2026年7月14日 周二"` |
+| `date_ascii` | str | ASCII 日期 `"07-14 MON"`（固件无中文字库时的备选） |
 | `tools` | list | 运行中的工具，每项 `{id, status, model, context_pct, sessions, mood}` |
 | `weather` | dict\|null | `{city, desc, temp, tmax, tmin}`；null = 尚未获取 |
 | `system` | dict\|null | `{cpu, mem, down_kbps, up_kbps, battery}` |

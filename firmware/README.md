@@ -5,38 +5,87 @@ JSON 状态帧，渲染五页面 + 叠加层 + 开机动画。
 
 ## 架构
 
-- **单文件应用**：`src/main.cpp`（约 1876 行），全部页面、组件、网络逻辑集中管理
+- **多模块应用**：`src/` 下 13 个 `.cpp` / `.h` 文件，各有明确边界。
+  `main.cpp`（~67 行）只做 `setup()` 和 `loop()` 接线与节拍。
+- **模块清单**：
+
+  ```
+  src/
+    main.cpp              — setup() + loop()，仅含板级初始化与循环节拍
+    colors.h              — 全部 RGB565 调色板常量 + C565/lv565/brandColor
+    lvgl_setup.h/.cpp     — LVGL 驱动（lvFlush/lvglInit）+ 背光 PWM + 页面路由（
+                            buildUi/applyFrame/showPage/waitingUpdate）
+    face.h/.cpp           — 表情脸 Canvas 组件（faceCreate/faceUpdate）
+    led_bar.h/.cpp        — LED 分段条组件（ledBarCreate/ledBarUpdate）
+    page_overview.h/.cpp  — 总览页田字格
+    page_clock.h/.cpp     — 时钟页
+    page_saver.h/.cpp     — 屏保页（星星呼吸 + 睡眠机器人）
+    page_system.h/.cpp    — 系统页（CPU/内存双卡 + 网速 + 电量）
+    page_chat.h/.cpp      — 对话字幕页（小智三态 + 滚动字幕）
+    overlays.h/.cpp       — 电量横幅 + 夜间月牙画面覆盖层
+    boot.h/.cpp           — 开机动画（本地播放，不依赖 daemon）
+    cnfont.h/.cpp         — 中文字库验收演示
+    network.h/.cpp        — WiFi / UDP 发现 / TCP 收帧
+    router.h              — 页面路由接口声明
+  ```
+
 - **UI 框架**：LVGL v8（Flex/Grid 布局），所有页面在 `buildUi()` 中一次性创建，
   运行时只更新控件属性，不创建/销毁控件
 - **页面路由**：`showPage()` 切换当前可见页面，隐藏其余；daemon 断连 30 秒自动切
   到等待页
-- **渲染管线**：每帧收 JSON → `applyFrame()` 解析并路由到对应页面更新函数 →
-  `lv_timer_handler()` 驱动 LVGL 刷新
+- **渲染管线**：每帧收 JSON → `network.cpp` 反序列化 → `applyFrame()` 解析并
+  路由到对应页面更新函数 → `lv_timer_handler()` 驱动 LVGL 刷新
 - **局部刷新**：draw buffer 为 320×40 行（12.5% 屏），单缓冲
 
 ### 页面清单
 
-| 页面 | 函数 | 说明 |
+| 页面 | 模块 | 说明 |
 |------|------|------|
-| 总览页 | `overviewCreate/Update()` | 田字格工具状态：表情脸 + 工具名 + 模型名 + LED 上下文条 + 多会话角标 |
-| 时钟页 | `clockCreate/Update()` | 大字时间 + 日期（中文星期）+ 天气（城市·现象·温度） |
-| 系统页 | `systemCreate/Update()` | CPU/内存双卡 + 网速 + 电量图标 |
-| 对话页 | `chatCreate/Update()` | 语音对话字幕 + 小智三态表情 |
-| 屏保页 | `saverCreate/Update()` | 夜间星星闪烁 + 睡眠机器人 + 小字时间 |
-| 等待页 | 内联在 `buildUi()` | daemon 断连/未就绪时的回退画面 |
+| 总览页 | `page_overview` | 田字格工具状态：表情脸 + 工具名 + 模型名 + LED 上下文条 + 多会话角标 |
+| 时钟页 | `page_clock` | 大字时间 + 日期（中文星期）+ 天气（城市·现象·温度） |
+| 系统页 | `page_system` | CPU/内存双卡 + 网速 + 电量图标 |
+| 对话页 | `page_chat` | 语音对话字幕 + 小智三态表情 |
+| 屏保页 | `page_saver` | 夜间星星闪烁 + 睡眠机器人 + 小字时间 |
+| 等待页 | `lvgl_setup`（内联） | daemon 断连/未就绪时的回退画面 |
 
 ### 组件
 
-- **LED 分段条**：`ledBarCreate/Update()`，Flex 行，≥80% 变红 + 辉光
-- **表情脸**：`faceCreate/Update()`，LVGL Canvas 矢量绘制，四种情绪（工作/睡眠/冒汗/报错）
-- **电量横幅**：`overlaysCreate/Update()`，红色闪烁（≤20%）/绿色常亮（100%），压在所有页面之上
+- **LED 分段条**：`led_bar` 模块，Flex 行，≥80% 变红 + 辉光
+- **表情脸**：`face` 模块，LVGL Canvas 矢量绘制，四种情绪（工作/睡眠/冒汗/报错）
+- **电量横幅**：`overlays` 模块，红色闪烁（≤20%）/绿色常亮（100%），压在所有页面之上
 - **夜间月亮图标**：Canvas 双圆叠加月牙，右上角
-- **开机动画**：本地播放，不依赖 daemon——logo → 睁眼 → 问候语（节日彩蛋）
+- **开机动画**：`boot` 模块，本地播放不依赖 daemon——logo → 睁眼 → 问候语（节日彩蛋）
 
 ### 配色
 
 品牌色：Claude 橙、Codex 绿、Gemini 蓝、Grok 灰，全部通过 `C565()` 宏转换为
-RGB565。语义色：DANGER 红、GOOD 绿、AMBER 琥珀、CHATC 青。
+RGB565。语义色：DANGER 红、GOOD 绿、AMBER 琥珀、CHATC 青。全部定义在 `colors.h`。
+
+### 编译
+
+```bash
+cd firmware
+~/.venvs/platformio/bin/pio run
+# 成功标志：RAM 14.5% / Flash 28.8%（不含任何演示宏的默认配置）
+```
+
+### 验收演示
+
+每个页面/组件模块都内置 `*_DEMO` 编译宏。把对应模块的 `#ifndef *_DEMO` 定义
+置为 `#define *_DEMO 1`，重刷即可在真机屏看到该组件的独立验收效果（屏幕事件
+归该演示所有，不跑常规页面路由）。当前演示清单：
+
+| 宏 | 效果 |
+|----|------|
+| `LEDBAR_DEMO` | 一条 6 段、点亮 4 段、hot 变红的 LED 条 |
+| `FACE_DEMO` | 四态脸一排：work / sleep / sweat / error |
+| `OVERVIEW_DEMO` | 3 工具 2×2 田字格（含空格斜纹） |
+| `CLOCK_DEMO` | 时钟页 + 天气 |
+| `SAVER_DEMO` | 屏保页 |
+| `SYSTEM_DEMO` | 系统页双卡 + 网速 + 电量 |
+| `CHAT_DEMO` | 对话字幕页（你/智中文字幕 + 闪烁光标） |
+| `CNFONT_DEMO` | 两档中文字库全段验收 |
+| `OVERLAYS_DEMO` | 红色标题栏闪烁 + 月牙 + 降背光 |
 
 ## 刷机步骤（硬件到货后）
 
@@ -88,13 +137,12 @@ RGB565。语义色：DANGER 红、GOOD 绿、AMBER 琥珀、CHATC 青。
 
 ## UI 基准：一比一还原 docs/sim_cube_preview.html
 
-渲染代码（`src/main.cpp`）已按预览页一比一还原：田字格布局（1 整屏 / 2 对切 /
-3~4 田字格）、品牌色发光边框、LED 分段上下文条、琥珀色 48px 数码钟、系统页
-CPU/MEM 双数值卡 + 分段条 + 电量图标、顶部电量横幅、开机动画。
+渲染代码已按预览页一比一还原：田字格布局（1 整屏 / 2 对切 / 3~4 田字格）、
+品牌色发光边框、LED 分段上下文条、琥珀色 48px 数码钟、系统页 CPU/MEM 双数值卡
++ 分段条 + 电量图标、顶部电量横幅、开机动画。
 
-- **表情脸**用 LVGL Canvas 矢量绘制（`faceCreate/Update()`），圆点+弧线+多边形
-  仿真四种情绪（工作微笑 / 睡眠闭眼 / 冒汗 / 报错 ×眼），与 daemon 的 mood 语义
-  一一对应；
+- **表情脸**用 LVGL Canvas 矢量绘制（`face` 模块），圆点+弧线+多边形仿真四种
+  情绪（工作微笑 / 睡眠闭眼 / 冒汗 / 报错 ×眼），与 daemon 的 mood 语义一一对应；
 - **中文字段**（日期星期 / 城市名 / 天气现象 / 内存标签 / 系统页 / 对话字幕 /
   横幅文案）使用内嵌 Noto Sans SC 12px/14px 点阵字库（GB2312 全字符集，2bpp）。
 

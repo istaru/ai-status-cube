@@ -777,7 +777,9 @@ void clockUpdate(const char *dateCn, const char *dateAscii, const char *time, Js
     if (wx.length()) wx += " \xC2\xB7 ";
     wx += (const char *)(weather["desc"] | "");
     wx += " \xC2\xB7 ";
-    wx += "#cfd8e6 " + String(temp) + "\xC2\xB0#";              // 当前温度高亮（° = \xC2\xB0）
+    // 当前温度高亮（预览 .clk-weather b 为 #cfd8e6 加粗）：recolor 只改色不改字重，
+    // 且 noto_sc 无粗体字形，故仅做 #cfd8e6 高亮近似，不加粗（° = \xC2\xB0）。
+    wx += "#cfd8e6 " + String(temp) + "\xC2\xB0#";
     wx += "\xEF\xBC\x88" + String(tmin) + "\xC2\xB0~" + String(tmax) + "\xC2\xB0\xEF\xBC\x89";  // 全角（）
     lv_label_set_text(clkWx, wx.c_str());
     lv_obj_clear_flag(clkWx, LV_OBJ_FLAG_HIDDEN);
@@ -796,6 +798,19 @@ static lv_opa_t breatheOpa(uint32_t frame, uint32_t phase, int loPct, int hiPct)
 
 lv_obj_t *svPage = nullptr, *svStars[3] = {}, *svRobot = nullptr, *svZz = nullptr, *svTime = nullptr;
 
+// 屏保页内的透明 flex 行：主轴居中 + padCol 列间距，cross 控制交叉轴对齐
+// （星星行居中、机器人行底对齐让大小字贴底）。收敛星星行/机器人行的重复样板。
+static lv_obj_t *saverRow(lv_obj_t *parent, int padCol, lv_flex_align_t cross) {
+  lv_obj_t *row = lv_obj_create(parent);
+  lv_obj_remove_style_all(row);
+  lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, cross, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(row, padCol, LV_PART_MAIN);
+  return row;
+}
+
 // 建屏保页：flex 竖排居中（预览 .saver-page gap:10px）。星星行 / 机器人+zZ / 小字时间。
 lv_obj_t *saverCreate(lv_obj_t *parent) {
   lv_obj_t *page = lv_obj_create(parent);
@@ -810,13 +825,7 @@ lv_obj_t *saverCreate(lv_obj_t *parent) {
   svPage = page;
 
   // 星星行（.saver-stars gap:26px）：★ · ☆（预览 ✦·✧ 字库无该字形，用字库已含的 ★/·/☆ 近似）
-  lv_obj_t *stars = lv_obj_create(page);
-  lv_obj_remove_style_all(stars);
-  lv_obj_clear_flag(stars, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_size(stars, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(stars, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(stars, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_column(stars, 26, LV_PART_MAIN);
+  lv_obj_t *stars = saverRow(page, 26, LV_FLEX_ALIGN_CENTER);
   const char *glyph[3] = {"\xE2\x98\x85", "\xC2\xB7", "\xE2\x98\x86"};  // ★ · ☆
   for (int i = 0; i < 3; i++) {
     lv_obj_t *l = lv_label_create(stars);
@@ -826,14 +835,8 @@ lv_obj_t *saverCreate(lv_obj_t *parent) {
     svStars[i] = l;
   }
 
-  // 机器人行：[-_-] + zZ（纯 ASCII 文本，非表情脸组件），一行水平居中
-  lv_obj_t *row = lv_obj_create(page);
-  lv_obj_remove_style_all(row);
-  lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_column(row, 4, LV_PART_MAIN);
+  // 机器人行：[-_-] + zZ（纯 ASCII 文本，非表情脸组件），一行水平居中、底对齐让大小字贴底
+  lv_obj_t *row = saverRow(page, 4, LV_FLEX_ALIGN_END);
   svRobot = lv_label_create(row);
   lv_obj_set_style_text_font(svRobot, &lv_font_montserrat_20, LV_PART_MAIN);  // 预览 21px
   lv_obj_set_style_text_color(svRobot, lv565(SAVER_BOT), LV_PART_MAIN);

@@ -1,6 +1,6 @@
 # AI 状态摆件（AI Statusline Cube）
 
-一个外观仿拼多多「WiFi 天气时钟」（4.5×3.5×3.9cm 小方块 + 1.54 寸彩屏）的桌面摆件，实时显示本机 AI 编码工具（Claude Code / Codex / Grok / Gemini）的会话状态。
+一个外观仿拼多多「WiFi 天气时钟」（4.5×3.5×3.9cm 小方块 + 2.0 寸彩屏）的桌面摆件，实时显示本机 AI 编码工具（Claude Code / Codex / Grok / Gemini）的会话状态。
 
 ## 语言
 

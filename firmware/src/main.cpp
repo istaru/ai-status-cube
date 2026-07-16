@@ -25,10 +25,7 @@ static const uint16_t UDP_BEACON_PORT = 8464;
 static const char    *UDP_BEACON_MAGIC = "AICUBE1";
 static const uint32_t LINK_TIMEOUT_MS = 30 * 1000;  // 断流 30 秒 → 失联画面（A5）
 
-TFT_eSPI tft;
-TFT_eSprite spr(&tft);
-bool useSprite = false;          // 全屏 sprite 需要 PSRAM，失败则直绘
-TFT_eSPI *gfx = &tft;            // 统一画布指针（TFT_eSprite 继承 TFT_eSPI）
+TFT_eSPI tft;                    // LVGL flush 目标：lvFlush 直接把像素推到 ST7789
 
 WiFiUDP udp;
 WiFiClient tcp;
@@ -129,73 +126,6 @@ void backlightInit() {
 void backlightSet(int pct) {
   pct = constrain(pct, 5, 100);  // 底线 5%，避免误推 0 变黑屏
   ledcWrite(0, pct * 255 / 100);
-}
-
-// ---- 画布收尾 ----
-void flush() {
-  if (useSprite) spr.pushSprite(0, 0);
-}
-void clearCanvas(uint16_t color = SCREEN_BG) {
-  if (useSprite) spr.fillSprite(color);
-  else tft.fillScreen(color);
-}
-
-// ========================================================================
-// 绘制基元：表情脸 + LED 分段条（与预览 .face / .led-bar 一一对应）
-// ========================================================================
-
-// 表情脸：在圆角方框内用圆点/弧线仿真 •‿• / -_- / •⌓• / >_< 等。
-// mood: "work" / "sleep" / "sweat" / "error"。fc=脸部主色，working 时挂品牌色边框。
-void drawFaceBox(TFT_eSPI *g, int bx, int by, int S, const char *mood,
-                 uint16_t fc, uint16_t border, bool working, uint32_t idx) {
-  int r = max(2, S / 8);
-  g->fillRoundRect(bx, by, S, S, r, FACE_BG);
-  g->drawRoundRect(bx, by, S, S, r, border);
-  if (working) g->drawRoundRect(bx + 1, by + 1, S - 2, S - 2, max(1, r - 1), border);
-
-  int eyeR = max(1, S / 11);
-  int elx = bx + S * 32 / 100, erx = bx + S * 68 / 100, ey = by + S * 40 / 100;
-  int mcx = bx + S / 2, my = by + S * 62 / 100, mr = max(2, S * 16 / 100);
-  String m(mood ? mood : "sleep");
-
-  if (m == "error") {           // >_< / ×_×：X 眼 + 扁嘴，全红
-    for (int i = 0; i < 2; i++) {
-      int ex = i ? erx : elx;
-      g->drawLine(ex - eyeR, ey - eyeR, ex + eyeR, ey + eyeR, DANGER);
-      g->drawLine(ex - eyeR, ey + eyeR, ex + eyeR, ey - eyeR, DANGER);
-    }
-    g->drawFastHLine(mcx - mr / 2, my, mr, DANGER);
-  } else if (m == "sleep") {    // -_-：闭眼两横 + 扁嘴
-    g->drawFastHLine(elx - eyeR, ey, 2 * eyeR + 1, fc);
-    g->drawFastHLine(erx - eyeR, ey, 2 * eyeR + 1, fc);
-    g->drawFastHLine(mcx - mr / 2, my, mr, fc);
-  } else if (m == "sweat") {    // •⌓•：圆眼 + 上弧嘴 + 右上角汗珠
-    g->fillCircle(elx, ey, eyeR, fc);
-    g->fillCircle(erx, ey, eyeR, fc);
-    g->drawCircleHelper(mcx, my + mr, mr, 0x1 | 0x2, fc);   // ⌓ 上半弧
-    int dx = bx + S * 84 / 100, dy = by + S * 22 / 100, dr = max(2, S * 9 / 100);
-    g->fillCircle(dx, dy, dr, DROP);
-    g->fillTriangle(dx - dr, dy, dx + dr, dy, dx, dy - dr * 2, DROP);
-  } else {                       // work：圆眼 + 下弧笑嘴（第 4 帧睁大眼 ◕，第 2 帧张嘴 ▿）
-    bool big = (idx % 4 == 3);
-    g->fillCircle(elx, ey, eyeR, fc);
-    g->fillCircle(erx, ey, eyeR, fc);
-    if (big) { g->drawCircle(elx, ey, eyeR + 1, fc); g->drawCircle(erx, ey, eyeR + 1, fc); }
-    g->drawCircleHelper(mcx, my, mr, 0x4 | 0x8, fc);        // ‿ 下半弧
-    g->drawCircleHelper(mcx, my, max(1, mr - 1), 0x4 | 0x8, fc);
-    if (idx % 4 == 1) g->fillCircle(mcx, my + mr / 3, max(1, mr / 3), fc);  // ▿ 张嘴
-  }
-}
-
-// LED 分段条：nSeg 段，onN 段点亮。返回总宽度。hot=≥80% 时整条变红。
-int drawLedBar(TFT_eSPI *g, int x, int y, int segW, int segH, int gap,
-               int nSeg, int onN, uint16_t onColor, bool hot) {
-  uint16_t oc = hot ? DANGER : onColor;
-  for (int i = 0; i < nSeg; i++) {
-    int xi = x + i * (segW + gap);
-    g->fillRect(xi, y, segW, segH, i < onN ? oc : LED_OFF);
-  }
-  return nSeg * (segW + gap) - gap;
 }
 
 // ========================================================================
@@ -1487,347 +1417,6 @@ void overlaysDemo() {
 #endif
 
 // ========================================================================
-// 总览页（立即模式 · 参照保留）：田字格（1 整屏 / 2 对切 / 3~4 田字格）
-// ========================================================================
-
-// 单格尺寸档（对应预览 .c1/.c2/.c3 的字号/元件尺寸）
-struct TileSpec {
-  int face, nameFont, modelFont, segW, segH, segGap, nSeg, pctFont, badgeFont, gap;
-};
-static const TileSpec TS1 = {62, 4, 2, 6, 13, 2, 10, 2, 2, 6};
-static const TileSpec TS2 = {36, 2, 1, 5, 10, 2, 8,  2, 1, 6};
-static const TileSpec TS3 = {24, 1, 1, 4, 7,  1, 5,  1, 1, 3};
-
-void drawTile(int x, int y, int w, int h, const TileSpec &sp, JsonObject t) {
-  const char *id = t["id"] | "?";
-  const char *status = t["status"] | "idle";
-  const char *model = t["model"] | "";
-  const char *mood = t["mood"] | "sleep";
-  int ctx = t["context_pct"] | 0;
-  int sessions = t["sessions"] | 1;
-  bool working = String(status) == "working";
-  bool err = String(mood) == "error";
-  uint16_t brand = brandColor(id);
-
-  gfx->fillRect(x, y, w, h, TILE_BG);
-  // 工作格：品牌色内边框（近似预览的发光边框）
-  if (working) {
-    gfx->drawRoundRect(x + 2, y + 2, w - 4, h - 4, 8, brand);
-    gfx->drawRoundRect(x + 3, y + 3, w - 6, h - 6, 7, brand);
-  }
-
-  uint16_t faceC = err ? DANGER : (working ? brand : FACE_IDLE);
-  uint16_t faceB = err ? DANGER : (working ? brand : FACE_BORDER);
-
-  // 垂直堆叠居中：脸 / 名 / 模型 / 上下文条
-  int nameH = gfx->fontHeight(sp.nameFont);
-  int modelH = gfx->fontHeight(sp.modelFont);
-  int pctH = gfx->fontHeight(sp.pctFont);
-  int ctxH = max(sp.segH, pctH);
-  int total = sp.face + sp.gap + nameH + sp.gap + modelH + sp.gap + ctxH;
-  int top = y + (h - total) / 2;
-  if (top < y + 3) top = y + 3;
-  int cx = x + w / 2;
-
-  drawFaceBox(gfx, cx - sp.face / 2, top, sp.face, mood, faceC, faceB, working, animFrame);
-
-  // 工具名（大写）
-  String name(id); name.toUpperCase();
-  int nameY = top + sp.face + sp.gap;
-  gfx->setTextDatum(TC_DATUM);
-  gfx->setTextColor(working ? NAME_ON : NAME_IDLE, TILE_BG);
-  gfx->drawString(name, cx, nameY, sp.nameFont);
-
-  // 模型名（超长截断）
-  int modelY = nameY + nameH + sp.gap;
-  String mdl(model);
-  while (mdl.length() > 3 && gfx->textWidth(mdl, sp.modelFont) > w - 10)
-    mdl.remove(mdl.length() - 1);
-  gfx->setTextColor(working ? MODEL_ON : MODEL_IDLE, TILE_BG);
-  gfx->drawString(mdl, cx, modelY, sp.modelFont);
-
-  // 上下文行：LED 条 + 百分比，作为一组水平居中
-  int ctxY = modelY + modelH + sp.gap;
-  bool hot = ctx >= 80;
-  int onN = (int)lround(ctx / 100.0 * sp.nSeg);
-  int barW = sp.nSeg * (sp.segW + sp.segGap) - sp.segGap;
-  String pctStr = String(ctx) + "%";
-  int pctW = gfx->textWidth(pctStr, sp.pctFont);
-  int groupW = barW + 6 + pctW;
-  int gx = cx - groupW / 2;
-  drawLedBar(gfx, gx, ctxY + (ctxH - sp.segH) / 2, sp.segW, sp.segH, sp.segGap,
-             sp.nSeg, onN, brand, hot);
-  gfx->setTextDatum(ML_DATUM);
-  gfx->setTextColor(hot ? DANGER : PCT_C, TILE_BG);
-  gfx->drawString(pctStr, gx + barW + 6, ctxY + ctxH / 2, sp.pctFont);
-
-  // 多会话角标 ×N（右上角）
-  if (sessions > 1) {
-    gfx->setTextDatum(TR_DATUM);
-    gfx->setTextColor(BADGE_C, TILE_BG);
-    gfx->drawString("x" + String(sessions), x + w - 5, y + 5, sp.badgeFont);
-  }
-}
-
-// 空格（第 4 格无工具）：斜向暗纹（对应 .tile-card.empty 的 45° 条纹）
-void drawEmptyTile(int x, int y, int w, int h) {
-  gfx->fillRect(x, y, w, h, TILE_BG);
-  uint16_t hatch = C565(0x12, 0x14, 0x1a);
-  for (int d = -h; d < w; d += 13)
-    gfx->drawLine(x + d, y + h, x + d + h, y, hatch);
-}
-
-void ovFoot() {
-  const char *da = frame["date_ascii"] | "";
-  const char *tm = frame["time"] | "";
-  String foot = String(da);
-  if (strlen(da) && strlen(tm)) foot += "  ";
-  foot += tm;
-  if (foot.length() == 0) return;
-  int tw = gfx->textWidth(foot, 1);
-  int W = gfx->width();
-  int pillW = tw + 14, px = (W - pillW) / 2, py = gfx->height() - 15;
-  gfx->fillRoundRect(px, py, pillW, 12, 3, FOOT_BG);
-  gfx->setTextDatum(MC_DATUM);
-  gfx->setTextColor(FOOT_C, FOOT_BG);
-  gfx->drawString(foot, W / 2, py + 6, 1);
-}
-
-void pageOverview() {
-  JsonArray tools = frame["tools"].as<JsonArray>();
-  int n = tools.size();
-  int W = gfx->width(), H = gfx->height();
-
-  if (n <= 0) {
-    gfx->setTextDatum(MC_DATUM);
-    gfx->setTextColor(FACE_IDLE, SCREEN_BG);
-    gfx->drawString("NO AI RUNNING", W / 2, H / 2, 4);
-  } else if (n == 1) {
-    drawTile(0, 0, W, H, TS1, tools[0]);
-  } else if (n == 2) {
-    drawTile(0, 0, W / 2, H, TS2, tools[0]);
-    drawTile(W / 2, 0, W - W / 2, H, TS2, tools[1]);
-    gfx->drawFastVLine(W / 2, 0, H, GRID_SEP);       // 1px 分隔线
-  } else {  // 3~4：2×2 田字格，第 4 格空则画暗纹
-    int cw = W / 2, ch = H / 2;
-    for (int i = 0; i < 4; i++) {
-      int tx = (i % 2) * cw, ty = (i / 2) * ch;
-      int tw = (i % 2) ? W - cw : cw, th = (i / 2) ? H - ch : ch;
-      if (i < n) drawTile(tx, ty, tw, th, TS3, tools[i]);
-      else       drawEmptyTile(tx, ty, tw, th);
-    }
-    gfx->drawFastVLine(cw, 0, H, GRID_SEP);
-    gfx->drawFastHLine(0, ch, W, GRID_SEP);
-  }
-  ovFoot();
-}
-
-// ========================================================================
-// 时钟页：琥珀色 LED 数码钟（date + 大字时间 + 天气行）
-// ========================================================================
-void pageClock() {
-  int W = gfx->width(), H = gfx->height();
-  gfx->setTextDatum(MC_DATUM);
-
-  // 日期（ASCII）
-  gfx->setTextColor(CLK_DATE, SCREEN_BG);
-  gfx->drawString(String(frame["date_ascii"] | ""), W / 2, H / 2 - 60, 2);
-
-  // 大字时间：Font7 七段数码管质感，琥珀色
-  gfx->setTextColor(AMBER, SCREEN_BG);
-  gfx->drawString(String(frame["time"] | "--:--"), W / 2, H / 2 - 8, 7);
-
-  // 天气：中文城市/现象无字库，显示温度数字（--现象/城市待中文字库）
-  JsonObject w = frame["weather"].as<JsonObject>();
-  if (!w.isNull()) {
-    int temp = w["temp"] | 0, tmin = w["tmin"] | 0, tmax = w["tmax"] | 0;
-    gfx->setTextColor(CLK_WX_B, SCREEN_BG);
-    gfx->drawString(String(temp) + "C", W / 2, H / 2 + 44, 4);
-    gfx->setTextColor(CLK_WX, SCREEN_BG);
-    gfx->drawString(String(tmin) + "~" + String(tmax) + "C", W / 2, H / 2 + 74, 2);
-  }
-}
-
-// ========================================================================
-// 系统页：CPU / MEM 双大数值 + 分段条 + 网速/电量副行 + 页脚时间
-// ========================================================================
-void fmtSpeed(float kbps, char *buf, size_t n) {
-  if (kbps >= 1024.0f) snprintf(buf, n, "%.1fM/s", kbps / 1024.0f);
-  else                 snprintf(buf, n, "%.0fK/s", kbps);
-}
-
-// 一个大数值卡片（居中列）：数字 + %，下面 6 段小条，再下面标签
-void drawStat(int cx, int topY, int val, uint16_t sc, const char *label) {
-  char num[8]; snprintf(num, sizeof(num), "%d", val);
-  gfx->setTextDatum(TC_DATUM);
-  gfx->setTextColor(sc, SCREEN_BG);
-  int nw = gfx->textWidth(num, 4);
-  gfx->drawString(num, cx - 5, topY, 4);          // 数字
-  gfx->setTextColor(sc, SCREEN_BG);
-  gfx->setTextDatum(TL_DATUM);
-  gfx->drawString("%", cx - 5 + nw / 2 + 2, topY + 8, 2);  // 小 %
-  // 6 段条
-  int onN = (int)lround(val / 100.0 * 6);
-  int barW = 6 * (7 + 2) - 2;
-  drawLedBar(gfx, cx - barW / 2, topY + 34, 7, 5, 2, 6, onN, sc, false);
-  // 标签
-  gfx->setTextDatum(TC_DATUM);
-  gfx->setTextColor(STAT_LABEL, SCREEN_BG);
-  gfx->drawString(label, cx, topY + 44, 1);
-}
-
-void pageSystem() {
-  int W = gfx->width(), H = gfx->height();
-  JsonObject s = frame["system"].as<JsonObject>();
-  if (s.isNull()) {
-    gfx->setTextDatum(MC_DATUM);
-    gfx->setTextColor(FACE_IDLE, SCREEN_BG);
-    gfx->drawString("NO SYSTEM DATA", W / 2, H / 2, 4);
-    return;
-  }
-  int cpu = s["cpu"] | 0, mem = s["mem"] | 0;
-  int topY = 44;
-  drawStat(W / 2 - 78, topY, cpu, CPU_C, "CPU");
-  drawStat(W / 2 + 78, topY, mem, MEM_C, "MEM");
-  gfx->drawFastVLine(W / 2, topY + 3, 56, DIVIDER);  // 中间分隔线
-
-  // 副行：↓速 · ↑速 · 电量图标 pct
-  int subY = 150;
-  char dn[16], up[16];
-  fmtSpeed(s["down_kbps"] | 0.0f, dn, sizeof(dn));
-  fmtSpeed(s["up_kbps"] | 0.0f, up, sizeof(up));
-  gfx->setTextDatum(ML_DATUM);
-  int x = 26;
-  // 下箭头
-  gfx->fillTriangle(x - 4, subY - 3, x + 4, subY - 3, x, subY + 4, SYS_SUB);
-  gfx->setTextColor(SYS_SUB_B, SCREEN_BG);
-  gfx->drawString(dn, x + 8, subY, 2); x += 8 + gfx->textWidth(dn, 2) + 12;
-  gfx->setTextColor(SYS_DOT, SCREEN_BG); gfx->drawString(".", x, subY, 2); x += 8;
-  // 上箭头
-  gfx->fillTriangle(x - 4, subY + 4, x + 4, subY + 4, x, subY - 3, SYS_SUB);
-  gfx->setTextColor(SYS_SUB_B, SCREEN_BG);
-  gfx->drawString(up, x + 8, subY, 2); x += 8 + gfx->textWidth(up, 2) + 12;
-
-  JsonObject bat = s["battery"].as<JsonObject>();
-  if (!bat.isNull()) {
-    int pct = bat["pct"] | 0;
-    // 电量壳 22×11 + 正极凸点
-    int bx = x, by = subY - 5;
-    gfx->drawRect(bx, by, 22, 11, BATT_BD);
-    gfx->fillRect(bx + 22, by + 3, 2, 5, BATT_BD);
-    int fw = (int)((22 - 4) * constrain(pct, 0, 100) / 100.0);
-    gfx->fillRect(bx + 2, by + 2, fw, 7, GOOD);
-    gfx->setTextColor(SYS_SUB_B, SCREEN_BG);
-    gfx->drawString(String(pct) + "%", bx + 28, subY, 2);
-  }
-
-  // 页脚时间
-  const char *da = frame["date_ascii"] | "";
-  const char *tm = frame["time"] | "";
-  gfx->setTextDatum(BC_DATUM);
-  gfx->setTextColor(FOOT_TIME, SCREEN_BG);
-  gfx->drawString(String(da) + "  " + String(tm), W / 2, H - 6, 1);
-}
-
-// ========================================================================
-// 对话字幕页（A6）：小智三态表情 + 字幕（中文字幕待字库，先显示状态）
-// ========================================================================
-void pageChat() {
-  int W = gfx->width(), H = gfx->height();
-  JsonObject c = frame["chat"].as<JsonObject>();
-  String st = c["state"] | "listening";
-  const char *mood = (st == "thinking") ? "sweat" : "work";
-
-  // 头部：表情框 + 名字 + 状态
-  drawFaceBox(gfx, 15, 14, 40, mood, CHATC, CHATC, true, animFrame);
-  gfx->setTextDatum(TL_DATUM);
-  gfx->setTextColor(CHAT_NAME, SCREEN_BG);
-  gfx->drawString("XIAOZHI", 66, 20, 2);
-  gfx->setTextColor(CHAT_STATE, SCREEN_BG);
-  String label = st; label.toUpperCase();
-  gfx->drawString(label, 66, 40, 1);
-
-  // 字幕（中文无字库）：显示行数占位
-  int lines = c["lines"].size();
-  gfx->setTextDatum(MC_DATUM);
-  gfx->setTextColor(MODEL_ON, SCREEN_BG);
-  gfx->drawString(String(lines) + " subtitle lines", W / 2, H / 2 + 20, 2);
-  gfx->setTextColor(MODEL_IDLE, SCREEN_BG);
-  gfx->drawString("(CJK font TODO)", W / 2, H / 2 + 42, 1);
-
-  const char *da = frame["date_ascii"] | "";
-  const char *tm = frame["time"] | "";
-  gfx->setTextDatum(BC_DATUM);
-  gfx->setTextColor(FOOT_TIME, SCREEN_BG);
-  gfx->drawString(String(da) + "  " + String(tm), W / 2, H - 6, 1);
-}
-
-// ========================================================================
-// 屏保页（A10）：星星 + 睡眠机器人 + zZ + 小字时间
-// ========================================================================
-void pageSaver() {
-  int W = gfx->width(), H = gfx->height();
-  gfx->setTextDatum(MC_DATUM);
-  // 星星（* · *）
-  gfx->setTextColor(SAVER_STAR, SCREEN_BG);
-  gfx->drawString("*    .    *", W / 2, H / 2 - 40, 2);
-  // [-_-] zZ（ASCII，可直接渲染）
-  gfx->setTextColor(SAVER_BOT, SCREEN_BG);
-  String zz = (animFrame % 4 == 0) ? "" : (animFrame % 4 == 2 ? " zZ" : " z");
-  gfx->drawString("[-_-]" + zz, W / 2, H / 2, 4);
-  // 时间
-  gfx->setTextColor(SAVER_TIME, SCREEN_BG);
-  gfx->drawString(String(frame["time"] | "--:--"), W / 2, H / 2 + 40, 4);
-}
-
-// ========================================================================
-// 电量横幅（A4）：顶部横条，warn 红闪 / ok 绿（中文文案用英文近似）
-// ========================================================================
-void drawAlert() {
-  JsonObject a = frame["alert"].as<JsonObject>();
-  if (a.isNull()) return;
-  bool warn = String(a["level"] | "") == "warn";
-  if (warn && (animFrame % 2 == 1)) return;   // 闪烁：奇数帧不画
-  int pct = frame["system"]["battery"]["pct"] | -1;
-  uint16_t bg = warn ? DANGER : GOOD;
-  int W = gfx->width();
-  gfx->fillRect(0, 0, W, 22, bg);
-  gfx->setTextDatum(MC_DATUM);
-  gfx->setTextColor(warn ? C565(0x1a, 0x00, 0x02) : C565(0x04, 0x22, 0x0f), bg);
-  String txt = warn ? ("LOW BATTERY " + String(pct) + "% - CHARGE")
-                    : "FULL - UNPLUG CHARGER";
-  gfx->drawString(txt, W / 2, 11, 2);
-}
-
-// 夜间月牙（brightness<100 时右上角，对应预览 🌙）
-void drawMoon() {
-  if ((int)(frame["brightness"] | 100) >= 100) return;
-  int mx = gfx->width() - 12, my = 9, mr = 5;
-  gfx->fillCircle(mx, my, mr, C565(0x94, 0x8a, 0x72));
-  gfx->fillCircle(mx + 2, my - 1, mr, SCREEN_BG);   // 挖出月牙
-}
-
-// ========================================================================
-// 失联画面（A5）：不显示过期数据
-// ========================================================================
-void pageWaiting(const char *why) {
-  clearCanvas();
-  int W = gfx->width(), H = gfx->height();
-  gfx->setTextDatum(MC_DATUM);
-  gfx->setTextColor(AMBER, SCREEN_BG);
-  gfx->drawString("AI CUBE", W / 2, 70, 6);
-  gfx->setTextColor(FACE_IDLE, SCREEN_BG);
-  gfx->drawString(why, W / 2, 130, 4);
-  String info = WiFi.isConnected() ? ("WiFi: " + WiFi.localIP().toString())
-                                   : "WiFi connecting...";
-  int dots = (millis() / 1000) % 4;
-  gfx->setTextColor(MODEL_ON, SCREEN_BG);
-  gfx->drawString(info + "   " + (dots == 0 ? "." : dots == 1 ? ".." : "..."),
-                  W / 2, 170, 2);
-  flush();
-}
-
-// ========================================================================
 // 开机动画（工单 10 · 对应预览 .boot 覆盖层 / BOOT_SEQ / playBoot()）
 // 上电本地播放，不依赖 daemon：在 lvglInit 之后建一层铺满屏的 LVGL 覆盖层——
 //   logo「AI CUBE」琥珀色宽字距 + 发光 + 缩放入场（transform_zoom 近似预览
@@ -1942,23 +1531,142 @@ void playBoot() {
   void *fbuf = (fdsc && fdsc->data) ? (void *)fdsc->data : nullptr;
   lv_obj_del(ov);
   if (fbuf) heap_caps_free(fbuf);
-  lv_timer_handler();   // 立即让常规画面（statusLabel/页面）显现
+  lv_timer_handler();   // 立即让常规画面（页面路由 / 失联页）显现
 }
 
 // ========================================================================
-void renderFrame() {
+// 帧路由 · 失联页 · UI 组装（工单 11 · 收口）
+// 五页控件树 + 覆盖层在 buildUi() 里一次性建好，各自裹一层铺满屏的透明容器
+// （连页脚等浮动子级一起显隐）。收到帧按 frame["page"] 显示对应页、隐藏其余
+// （保留模式切显隐、不销毁重建），只更新当前页数据；断流 > 30s 或从未收帧 →
+// 失联页（A5），不显示过期数据。横幅/月牙覆盖层常驻 lv_layer_top()，凌驾其上。
+// ========================================================================
+
+// 任一票的验收演示（默认全 0）开启时，屏幕交给该演示、不跑常规路由（否则铺满屏的
+// 页面会盖住演示）。这些 XXX_DEMO 宏在上文各票处已 #ifndef 兜底为 0。
+#define ANY_DEMO (LEDBAR_DEMO || FACE_DEMO || OVERVIEW_DEMO || CHAT_DEMO || \
+                  SYSTEM_DEMO || CNFONT_DEMO || CLOCK_DEMO || SAVER_DEMO || OVERLAYS_DEMO)
+
+enum PageId { PG_OVERVIEW = 0, PG_CLOCK, PG_SYSTEM, PG_CHAT, PG_SAVER, PG_COUNT };
+// showPage/curPage 的非页号取值：与 0..4 页号区分，让失联页/未初始化也有名字。
+static const int PAGE_WAIT   = -1;          // 失联页（A5）
+static const int PAGE_UNINIT = -2;          // 尚未显示过任何页（强制首次 showPage 生效）
+static lv_obj_t *pageWrap[PG_COUNT] = {};   // 每页一层全屏透明容器（连浮动子级一起显隐）
+static lv_obj_t *waitWrap = nullptr;        // 失联页容器（A5）
+static lv_obj_t *waitWhy  = nullptr;        // 失联原因行（中文）
+static lv_obj_t *waitInfo = nullptr;        // WiFi/IP 状态行（ASCII）
+static int       curPage  = PAGE_UNINIT;    // 当前显示：PAGE_UNINIT / PAGE_WAIT / 0..4 页
+
+// frame["page"] 文案 → 页号（缺省 overview）
+static PageId pageIdFor(const char *p) {
+  String s(p ? p : "overview");
+  if (s == "clock")  return PG_CLOCK;
+  if (s == "system") return PG_SYSTEM;
+  if (s == "chat")   return PG_CHAT;
+  if (s == "saver")  return PG_SAVER;
+  return PG_OVERVIEW;
+}
+
+// 建一层铺满屏的透明容器：承载一页 + 其浮动子级（页脚等），整组一起显隐。
+static lv_obj_t *makePageWrap(lv_obj_t *scr) {
+  lv_obj_t *w = lv_obj_create(scr);
+  lv_obj_remove_style_all(w);
+  lv_obj_set_size(w, LV_PCT(100), LV_PCT(100));
+  lv_obj_clear_flag(w, LV_OBJ_FLAG_SCROLLABLE);
+  return w;
+}
+
+// 建失联页（A5）：琥珀「AI CUBE」（与开机 logo 同调）+ 原因行 + WiFi/IP 行。
+lv_obj_t *waitingCreate(lv_obj_t *parent) {
+  lv_obj_t *page = lv_obj_create(parent);
+  lv_obj_remove_style_all(page);
+  lv_obj_set_size(page, LV_PCT(100), LV_PCT(100));
+  lv_obj_clear_flag(page, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_style_bg_color(page, lv565(SCREEN_BG), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(page, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_flex_flow(page, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(page, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(page, 12, LV_PART_MAIN);
+
+  lv_obj_t *logo = lv_label_create(page);
+  lv_obj_set_style_text_font(logo, &lv_font_montserrat_48, LV_PART_MAIN);
+  lv_obj_set_style_text_color(logo, lv565(AMBER), LV_PART_MAIN);
+  lv_obj_set_style_text_letter_space(logo, 4, LV_PART_MAIN);
+  lv_obj_set_style_shadow_color(logo, lv565(AMBER), LV_PART_MAIN);
+  lv_obj_set_style_shadow_width(logo, 16, LV_PART_MAIN);
+  lv_obj_set_style_shadow_opa(logo, LV_OPA_40, LV_PART_MAIN);
+  lv_label_set_text(logo, "AI CUBE");
+
+  waitWhy = lv_label_create(page);            // 原因（中文，noto_sc 14）
+  lv_obj_set_style_text_font(waitWhy, &lv_font_noto_sc_14, LV_PART_MAIN);
+  lv_obj_set_style_text_color(waitWhy, lv565(FACE_IDLE), LV_PART_MAIN);
+  lv_obj_set_style_text_letter_space(waitWhy, 1, LV_PART_MAIN);
+  lv_label_set_text(waitWhy, "");
+
+  waitInfo = lv_label_create(page);           // WiFi/IP（ASCII，montserrat 12）
+  lv_obj_set_style_text_font(waitInfo, &lv_font_montserrat_12, LV_PART_MAIN);
+  lv_obj_set_style_text_color(waitInfo, lv565(NAME_ON), LV_PART_MAIN);
+  lv_label_set_text(waitInfo, "");
+  return page;
+}
+
+// 刷新失联页：原因随连线状态推导 + WiFi/IP + 省略号呼吸（~2Hz，跟 millis 不依赖收帧）。
+void waitingUpdate() {
+  if (!waitWhy) return;
+  const char *why = !WiFi.isConnected() ? "\xE8\xBF\x9E\xE6\x8E\xA5 WiFi"        // 连接 WiFi
+                  : tcp.connected()     ? "\xE7\xAD\x89\xE5\xBE\x85\xE6\x95\xB0\xE6\x8D\xAE"  // 等待数据
+                                        : "\xE7\xAD\x89\xE5\xBE\x85 daemon";     // 等待 daemon
+  lv_label_set_text(waitWhy, why);
+  int dots = (millis() / 500) % 4;
+  String d; for (int i = 0; i < dots; i++) d += ".";
+  String info = WiFi.isConnected() ? ("IP " + WiFi.localIP().toString() + " " + d)
+                                   : ("WiFi " + d);
+  lv_label_set_text(waitInfo, info.c_str());
+}
+
+// 显示指定页、隐藏其余（含失联页）。which：0..4 页号，-1 = 失联页。幂等，重复调不抖动。
+static void showPage(int which) {
+  if (which == curPage) return;
+  for (int i = 0; i < PG_COUNT; i++) {
+    if (i == which) lv_obj_clear_flag(pageWrap[i], LV_OBJ_FLAG_HIDDEN);
+    else            lv_obj_add_flag(pageWrap[i], LV_OBJ_FLAG_HIDDEN);
+  }
+  if (which == PAGE_WAIT) lv_obj_clear_flag(waitWrap, LV_OBJ_FLAG_HIDDEN);
+  else                    lv_obj_add_flag(waitWrap, LV_OBJ_FLAG_HIDDEN);
+  curPage = which;
+}
+
+// 收到一帧：animFrame++ 驱动动画，按 page 路由，只更新当前页数据 + 覆盖层。
+void applyFrame() {
   animFrame++;
-  clearCanvas(SCREEN_BG);
-  String page = frame["page"] | "overview";
-  if      (page == "clock")  pageClock();
-  else if (page == "system") pageSystem();
-  else if (page == "saver")  pageSaver();
-  else if (page == "chat")   pageChat();
-  else                       pageOverview();
-  drawAlert();
-  drawMoon();
-  flush();
-  backlightSet(frame["brightness"] | 100);
+  const char *page      = frame["page"] | "overview";
+  const char *dateCn    = frame["date"] | "";
+  const char *dateAscii = frame["date_ascii"] | "";
+  const char *tm        = frame["time"] | "";
+  PageId pid = pageIdFor(page);
+  showPage(pid);
+  switch (pid) {
+    case PG_OVERVIEW: overviewUpdate(frame["tools"].as<JsonArrayConst>(), dateAscii, tm); break;
+    case PG_CLOCK:    clockUpdate(dateCn, dateAscii, tm, frame["weather"].as<JsonObjectConst>()); break;
+    case PG_SYSTEM:   systemUpdate(frame["system"].as<JsonObjectConst>(), dateAscii, tm); break;
+    case PG_CHAT:     chatUpdate(frame["chat"].as<JsonObjectConst>(), dateAscii, tm); break;
+    case PG_SAVER:    saverUpdate(tm); break;
+    default: break;
+  }
+  overlaysUpdate(frame["alert"].as<JsonObjectConst>(), frame["brightness"] | 100);
+}
+
+// 一次性组装 UI：五页各裹一层全屏容器 + 失联页 + 覆盖层；开机后先失联页（等首帧）。
+void buildUi(lv_obj_t *scr) {
+  pageWrap[PG_OVERVIEW] = makePageWrap(scr); overviewCreate(pageWrap[PG_OVERVIEW]);
+  pageWrap[PG_CLOCK]    = makePageWrap(scr); clockCreate(pageWrap[PG_CLOCK]);
+  pageWrap[PG_SYSTEM]   = makePageWrap(scr); systemCreate(pageWrap[PG_SYSTEM]);
+  pageWrap[PG_CHAT]     = makePageWrap(scr); chatCreate(pageWrap[PG_CHAT]);
+  pageWrap[PG_SAVER]    = makePageWrap(scr); saverCreate(pageWrap[PG_SAVER]);
+  waitWrap = makePageWrap(scr); waitingCreate(waitWrap);
+  overlaysCreate();       // 横幅 + 月牙常驻 lv_layer_top()，凌驾所有页之上
+  if (statusLabel) lv_obj_add_flag(statusLabel, LV_OBJ_FLAG_HIDDEN);  // 收起地基占位标签
+  showPage(PAGE_WAIT);    // 先失联页，等 daemon 首帧
 }
 
 // ---- 网络 ----
@@ -1970,7 +1678,7 @@ void wifiEnsure() {
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   uint32_t t0 = millis();
   while (!WiFi.isConnected() && millis() - t0 < 15000) {
-    setStatus("WiFi connecting...");
+    waitingUpdate();          // 失联页显示「连接 WiFi …」（buildUi 前为空操作）
     lv_timer_handler();
     delay(300);
   }
@@ -2008,12 +1716,15 @@ void pumpTcp() {
       if (!err) {
         hasFrame = true;
         lastFrameMs = millis();
-        // 页面票（04/06/07/08/09）落地前，先用占位标签证明「链路通 + LVGL 正常」；
-        // 旧的 renderFrame()（立即模式）已停用，屏幕由 LVGL 接管。
+#if ANY_DEMO
+        // 验收演示态：屏幕归某票演示所有，仅用占位标签证明链路通，不跑常规路由。
         String page = frame["page"] | "overview";
         String tm   = frame["time"] | "";
         setStatus((page + "   " + tm).c_str());
         backlightSet(frame["brightness"] | 100);
+#else
+        applyFrame();   // 工单 11：按 frame["page"] 路由 + 只更新当前页控件数据
+#endif
       } else {
         Serial.printf("[json] parse error: %s\n", err.c_str());
       }
@@ -2131,8 +1842,12 @@ void setup() {
   backlightInit();
 
   lvglInit();          // LVGL 接管屏幕（替代旧的全屏 sprite 立即模式画布）
-  playBoot();          // 工单 10 开机动画：LVGL 覆盖层，本地播放，不依赖 daemon
-                       // （须在 lvglInit 之后：复用 lv_scr_act/表情脸/中文字库）
+#if !ANY_DEMO
+  buildUi(lv_scr_act());   // 工单 11：一次性建五页 + 失联页 + 覆盖层，先显失联页
+#endif
+  playBoot();          // 工单 10 开机动画：LVGL 覆盖层盖住常规页本地播放，不依赖 daemon
+                       // （在 buildUi 之后 → 覆盖层是 scr 最末子级、压住已建页面；
+                       //   淡出收起后直接露出失联页，无占位标签闪帧）
 
   wifiEnsure();
   udp.begin(UDP_BEACON_PORT);
@@ -2145,12 +1860,16 @@ void loop() {
   } else {
     pumpTcp();
   }
-  // 失联 30 秒（或从未收到帧）→ 占位状态提示，不显示过期数据（A5 语义；
-  // 页面票落地后改为 LVGL 失联页）
+#if !ANY_DEMO
+  // 失联 30 秒（或从未收到帧）→ LVGL 失联页（A5），不显示过期数据。
   if (!hasFrame || millis() - lastFrameMs > LINK_TIMEOUT_MS) {
-    setStatus(tcp.connected() ? "Waiting for data" : "Waiting for daemon");
-    if (hasFrame && millis() - lastFrameMs > LINK_TIMEOUT_MS) hasFrame = false;
+    if (hasFrame) hasFrame = false;        // 判定断流后丢弃过期帧（linkLost ⇒ 此处必超时）
+    if (curPage != PAGE_WAIT)              // 从常规页切入失联页时收起横幅/月牙、恢复满背光
+      overlaysUpdate(JsonObjectConst(), 100);
+    showPage(PAGE_WAIT);                   // 失联页（幂等）
+    waitingUpdate();                       // 刷 WiFi/IP + 呼吸省略号
   }
+#endif
   lv_timer_handler();   // 驱动 LVGL 刷新
   delay(5);
 }

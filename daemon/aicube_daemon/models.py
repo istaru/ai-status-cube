@@ -3,6 +3,8 @@
 #   多会话时取「最近活跃会话」的模型与上下文，附会话数角标；
 #   状态灯只要任一会话工作中即为工作中。
 
+import time
+
 from dataclasses import dataclass, field
 
 
@@ -45,30 +47,41 @@ class CollectorState:
 
     def aggregate(self, now: float, working_window: float, expire: float,
                   process_alive: bool, sweat_pct: int = 80) -> ToolStatus:
-        # 清理过期会话
+        """聚合：清理过期会话 → 推导状态 → 推导表情"""
+        self._cleanup_expired(expire)
+        st = self._derive_status(now, working_window, process_alive)
+        st.mood = self._derive_mood(now, st.status, st.context_pct, sweat_pct)
+        return st
+
+    def _cleanup_expired(self, expire: float):
+        """移除超过 expire 秒无更新的会话"""
+        now = time.time()
         for sid in [s for s, info in self.sessions.items()
                     if now - info.last_update > expire]:
             del self.sessions[sid]
 
+    def _derive_status(self, now: float, working_window: float,
+                       process_alive: bool) -> ToolStatus:
+        """推导：working / idle / offline + 模型/上下文/会话数"""
         st = ToolStatus(tool=self.tool)
         if not process_alive or not self.sessions:
             st.status = "offline" if not process_alive else "idle"
             st.sessions = len(self.sessions) if process_alive else 0
             return st
-
         st.sessions = len(self.sessions)
-        # 最近活跃会话优先
         recent = max(self.sessions.values(), key=lambda s: s.last_update)
         st.model = recent.model
         st.context_pct = recent.context_pct
-        # 任一会话在工作窗口内更新过 → 工作中
         working = any(now - s.last_update <= working_window
                       for s in self.sessions.values())
         st.status = "working" if working else "idle"
-        # 表情优先级：报错皱眉 > 上下文快满冒汗 > 工作 > 睡眠（A8）
-        st.mood = "work" if working else "sleep"
-        if st.context_pct >= sweat_pct:
-            st.mood = "sweat"
-        if now < self.error_until:
-            st.mood = "error"
         return st
+
+    def _derive_mood(self, now: float, status: str,
+                     context_pct: int, sweat_pct: int) -> str:
+        """表情优先级：报错皱眉 > 上下文快满冒汗 > 工作 > 睡眠"""
+        if now < self.error_until:
+            return "error"
+        if context_pct >= sweat_pct:
+            return "sweat"
+        return "work" if status == "working" else "sleep"

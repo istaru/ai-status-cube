@@ -4,6 +4,7 @@
 # 协议字段速查见 daemon/README.md「推送协议」小节（以本文件的组装代码为准）。
 
 import datetime
+from dataclasses import dataclass
 
 from . import config
 
@@ -11,6 +12,18 @@ WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"
 # 真机固件无中文字库，另给一份 ASCII 日期（预览页脚 "07-13 MON" 的来源）。
 # sim_cube.py 仍用上面的中文 date，两者并存互不影响。
 WEEKDAYS_EN = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+
+
+@dataclass
+class FrameData:
+    """tick() 的单参数输入——把 6 个位置参数包成一个命名域的数据类。
+    所有字段都可选（缺省 None），测试只设置关心的字段即可。"""
+    now: float = 0.0
+    dt: datetime.datetime = None
+    tools: list = None
+    weather = None
+    system = None
+    chat = None
 
 
 def brightness_for(hour: int) -> int:
@@ -39,7 +52,7 @@ def pick_page(now: float, has_tools: bool, idle_for: float, brightness: int) -> 
 class FrameBuilder:
     """跨帧状态（横幅滞回锁存、空闲计时）藏在实例里；时间一律由调用方注入。
 
-    唯一入口：tick(now, dt, tools, weather, system, chat) → 状态帧 dict
+    唯一入口：tick(data: FrameData) → 状态帧 dict
     """
 
     def __init__(self, now: float = 0.0):
@@ -61,10 +74,22 @@ class FrameBuilder:
             return {"level": "ok", "text": "已充满，请拔充电器"}
         return None
 
-    def tick(self, now: float, dt: "datetime.datetime", tools: list,
-             weather, system, chat) -> dict:
-        """组装一帧。tools 是全部工具的 ToolStatus，过滤运行中的在这里做。"""
-        # 只推送「正在运行」的工具：未安装/未启动的不占行（见 CONTEXT.md 总览页）
+    def tick(self, now: float = 0.0, dt: "datetime.datetime" = None,
+             tools: list = None, weather=None, system=None, chat=None):
+        """[[deprecated]] 旧签名保留向后兼容。新代码请用 tick(data: FrameData)。"""
+        return self._assemble(now, dt, tools or [], weather, system, chat)
+
+    def __call__(self, data: FrameData):
+        """组装一帧。接收 FrameData 单参数。"""
+        if data.dt is None:
+            data.dt = datetime.datetime.now()
+        return self._assemble(
+            data.now, data.dt,
+            data.tools or [], data.weather, data.system, data.chat)
+
+    def _assemble(self, now: float, dt: "datetime.datetime", tools: list,
+                  weather, system, chat) -> dict:
+        """内部组装，签名与旧 tick 相同"""
         visible = [t for t in tools if t.status != "offline"]
         if any(t.status == "working" for t in visible):
             self._last_activity = now
@@ -72,7 +97,6 @@ class FrameBuilder:
         brightness = brightness_for(dt.hour)
         page = pick_page(now, bool(visible), now - self._last_activity, brightness)
         if chat:
-            # 对话字幕页（A6）：语音对话进行中时凌驾于常规页面之上
             page = "chat"
 
         return {
@@ -82,9 +106,9 @@ class FrameBuilder:
             "date": f"{dt.year}年{dt.month}月{dt.day}日 {WEEKDAYS[dt.weekday()]}",
             "date_ascii": f"{dt.month:02d}-{dt.day:02d} {WEEKDAYS_EN[dt.weekday()]}",
             "tools": [t.to_dict() for t in visible],
-            "weather": weather,             # None = 尚未获取到；只在时钟页显示
-            "system": system,               # CPU/内存/网速/电池；只在系统页显示
-            "alert": self._banner(system),  # 电量横幅；任何页面都要显示
-            "chat": chat,                   # 对话字幕；None = 无对话（A6）
-            "brightness": brightness,       # 背光 %，真机映射 BLK PWM（A7）
+            "weather": weather,
+            "system": system,
+            "alert": self._banner(system),
+            "chat": chat,
+            "brightness": brightness,
         }

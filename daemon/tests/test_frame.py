@@ -87,7 +87,7 @@ class TestTick(unittest.TestCase):
         frame = FrameBuilder(now=0).tick(0, NOON, [_tool()], None, None, None)
         self.assertEqual(
             sorted(frame),
-            ["alert", "brightness", "chat", "date", "page",
+            ["alert", "brightness", "chat", "date", "date_ascii", "page",
              "system", "time", "tools", "type", "weather"])
         self.assertEqual(frame["type"], "state")
         self.assertEqual(frame["time"], "12:00")

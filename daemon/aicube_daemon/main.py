@@ -12,7 +12,7 @@ from .collectors.claude import ClaudeCollector
 from .collectors.codex import CodexCollector
 from .collectors.gemini import GeminiCollector
 from .collectors.grok import GrokCollector
-from .frame import FrameBuilder
+from .frame import FrameBuilder, FrameData
 from .server import PushServer, start_beacon, start_ingest_server
 from .sysmon import SysMonService
 from .weather import WeatherService
@@ -35,11 +35,15 @@ def run():
     builder = FrameBuilder(now=time.time())
     while True:
         now = time.time()
-        tools = [collectors[t].poll(now) for t in config.TOOL_SLOTS]
-        push.broadcast(builder.tick(
-            now, datetime.datetime.now(), tools,
-            weather.get(), sysmon.get(), chat.get(now),
+        frame = builder(FrameData(
+            now=now,
+            dt=datetime.datetime.now(),
+            tools=[collectors[t].poll(now) for t in config.TOOL_SLOTS],
+            weather=weather.get(),
+            system=sysmon.get(),
+            chat=chat.get(now),
         ))
+        push.broadcast(frame)
         time.sleep(config.PUSH_INTERVAL)
 
 

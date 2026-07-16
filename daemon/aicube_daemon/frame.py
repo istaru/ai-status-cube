@@ -8,6 +8,9 @@ import datetime
 from . import config
 
 WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+# 真机固件无中文字库，另给一份 ASCII 日期（预览页脚 "07-13 MON" 的来源）。
+# sim_cube.py 仍用上面的中文 date，两者并存互不影响。
+WEEKDAYS_EN = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
 
 
 def brightness_for(hour: int) -> int:
@@ -77,6 +80,7 @@ class FrameBuilder:
             "page": page,
             "time": dt.strftime("%H:%M"),
             "date": f"{dt.year}年{dt.month}月{dt.day}日 {WEEKDAYS[dt.weekday()]}",
+            "date_ascii": f"{dt.month:02d}-{dt.day:02d} {WEEKDAYS_EN[dt.weekday()]}",
             "tools": [t.to_dict() for t in visible],
             "weather": weather,             # None = 尚未获取到；只在时钟页显示
             "system": system,               # CPU/内存/网速/电池；只在系统页显示

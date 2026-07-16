@@ -1,8 +1,12 @@
 // TFT_eSPI 屏幕配置 + 全部 GPIO 引脚的唯一定义处。
 //
-// ⚠️ 引脚均为【占位值】——按 docs/HARDWARE.md 的流程，拿到开发板实物、
-// 核对丝印后回填（占位选择已避开 S3 的 strapping 脚 0/3/45/46、
-// USB 脚 19/20、八线 PSRAM 占用的 35-37）。
+// 2026-07-15 已按实物丝印照片核对（通用 ESP32-S3-N16R8 开发板，丝印批号
+// "ESP32-S3 2025-V1.4"，44 针两排 + 双 USB-C）：以下引脚全部存在于该板的
+// 引脚排（下排 3V3/3V3/RST/4/5/6/7/15/16/17/18/8/3/46/9/10/11/12/13/14/
+// 5V/GND），且已避开 S3 的 strapping 脚 0/3/45/46、USB 脚 19/20、八线
+// PSRAM 占用的 35-37，**无需再改，以下即为最终值**。
+// 刷机用板上标 "USB"/"COM" 的那个 Type-C 口（经 CH340/CP210x 转串口），
+// 不要用标 "USB-OTG" 的那个（直连 GPIO19/20，原生 USB，不能刷机）。
 //
 // 屏幕：2.0 寸 ST7789，320×240（见 ADR-0004），SPI 接法：
 //   VCC→3V3  GND→GND  SCL(SCK)→TFT_SCLK  SDA(MOSI)→TFT_MOSI
@@ -20,7 +24,7 @@
 #define TFT_BL   14   // 背光，接 LEDC PWM（daemon 推的 brightness 映射到这里）
 #define TFT_BACKLIGHT_ON HIGH
 
-// —— 以下引脚本固件暂不使用，先占坑，语音阶段（PLAN-VOICE）接线时启用 ——
+// —— 以下引脚本固件暂不使用，先占坑（引脚号已按实物确认，语音阶段接线时启用）——
 #define PIN_I2S_MIC_SCK  4   // MS4030 麦克风（INMP441 兼容）
 #define PIN_I2S_MIC_WS   5
 #define PIN_I2S_MIC_SD   6
@@ -37,4 +41,6 @@
 #define LOAD_FONT8
 #define SMOOTH_FONT
 
-#define SPI_FREQUENCY 40000000
+// 面包板 + 杜邦线阶段先用 20MHz（40MHz 在松散跳线上易信号完整性失败→黑屏）；
+// 正式打样 PCB 后可回到 40MHz。
+#define SPI_FREQUENCY 20000000

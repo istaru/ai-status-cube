@@ -1117,7 +1117,8 @@ void systemUpdate(JsonObjectConst s, const char *footDate, const char *footTime)
   sysUpdateStat(sysCpu, s["cpu"] | 0);
   sysUpdateStat(sysMem, s["mem"] | 0);
 
-  // 副行网速：数值高亮（SYS_SUB_B #cfd8e6），箭头/单位保持次要色（SYS_SUB）
+  // 副行网速：数值高亮，箭头/单位保持次要色（SYS_SUB）。recolor 需内联 hex，
+  // #cfd8e6 即 SYS_SUB_B（0xcf,0xd8,0xe6）——改配色时两处需同步。
   char dv[12], du[8], uv[12], uu[8];
   fmtSpeedParts(s["down_kbps"] | 0.0f, dv, sizeof(dv), du, sizeof(du));
   fmtSpeedParts(s["up_kbps"]   | 0.0f, uv, sizeof(uv), uu, sizeof(uu));
@@ -1131,9 +1132,10 @@ void systemUpdate(JsonObjectConst s, const char *footDate, const char *footTime)
   lv_obj_set_width(sysBattFill, (lv_coord_t)lround(pct / 100.0 * 18));
   lv_label_set_text(sysPct, (String(pct) + "%").c_str());
 
-  // 页脚 date · time
+  // 页脚 date + time：spec 要求 ASCII（date_ascii/time），分隔沿用立即模式 pageSystem
+  // 的两个空格——内置 Montserrat 10 不含中点 U+00B7，用不了预览里的「·」，退回 ASCII。
   String foot(footDate ? footDate : "");
-  if (foot.length() && footTime && strlen(footTime)) foot += " \xC2\xB7 ";
+  if (foot.length() && footTime && strlen(footTime)) foot += "  ";
   if (footTime) foot += footTime;
   lv_label_set_text(sysFoot, foot.c_str());
   lv_obj_align(sysFoot, LV_ALIGN_BOTTOM_MID, 0, -6);

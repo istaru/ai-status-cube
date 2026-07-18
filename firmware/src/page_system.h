@@ -1,9 +1,9 @@
 #pragma once
 #include <lvgl.h>
-#include <ArduinoJson.h>
+#include "state_frame_types.h"
 
 lv_obj_t *systemCreate(lv_obj_t *parent);
-void systemUpdate(JsonObjectConst s, const char *footDate, const char *footTime);
+void systemUpdate(const SystemFrame &frame);
 
 #ifndef SYSTEM_DEMO
 #define SYSTEM_DEMO 0

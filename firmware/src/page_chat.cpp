@@ -1,16 +1,17 @@
 #include "page_chat.h"
 #include "colors.h"
 #include "face.h"
+#include "text_view_string.h"
 
 extern uint32_t animFrame;
 
-static const char *chatLabelFor(const String &st) {
-  if (st == "listening") return "聆听中…";
-  if (st == "thinking")  return "思考中…";
+static const char *chatLabelFor(ChatState state) {
+  if (state == ChatState::Listening) return "聆听中…";
+  if (state == ChatState::Thinking)  return "思考中…";
   return "回答中";
 }
-static const char *chatMoodFor(const String &st) {
-  return (st == "thinking") ? "sweat" : "work";
+static const char *chatMoodFor(ChatState state) {
+  return state == ChatState::Thinking ? "sweat" : "work";
 }
 
 static lv_obj_t *chatPage     = nullptr;
@@ -36,11 +37,10 @@ static void chatRebuildLines(int n) {
   for (int i = 0; i < n; i++) chatMakeLine(chatLinesBox);
 }
 
-static String chatLineMarkup(const char *role, const char *text, bool cursor) {
-  String body(text ? text : "");
+static String chatLineMarkup(bool fromUser, TextView text, bool cursor) {
+  String body = textString(text);
   body.replace("#", "");
-  bool user = String(role) == "user";
-  String s = user ? "#7fa8ff 你# " : "#33e07a 智# ";
+  String s = fromUser ? "#7fa8ff 你# " : "#33e07a 智# ";
   s += body;
   if (cursor) s += "#7fd4ff │#";
   return s;
@@ -109,42 +109,36 @@ lv_obj_t *chatCreate(lv_obj_t *parent) {
   return page;
 }
 
-void chatUpdate(JsonObjectConst chat, const char *footDate, const char *footTime) {
+void chatUpdate(const ChatFrame &frame) {
   if (!chatPage) return;
-  String st = chat["state"] | "listening";
-  faceUpdate(chatFaceObj, chatMoodFor(st), /*working=*/true, CHATC, animFrame);
-  lv_label_set_text(chatStateLbl, chatLabelFor(st));
+  faceUpdate(chatFaceObj, chatMoodFor(frame.state), /*working=*/true, CHATC, animFrame);
+  lv_label_set_text(chatStateLbl, chatLabelFor(frame.state));
 
-  JsonArrayConst lines = chat["lines"];
-  int n = lines.size();
+  int n = frame.lineCount;
   if (n != chatLineCnt) { chatRebuildLines(n); chatLineCnt = n; }
   bool blink = (animFrame % 2 == 0);
   for (int i = 0; i < n; i++) {
     lv_obj_t *l = lv_obj_get_child(chatLinesBox, i);
     if (!l) continue;
-    JsonObjectConst ln = lines[i];
-    const char *role = ln["role"] | "assistant";
-    const char *text = ln["text"] | "";
     bool last = (i == n - 1);
-    lv_label_set_text(l, chatLineMarkup(role, text, last && blink).c_str());
+    lv_label_set_text(l, chatLineMarkup(frame.lines[i].fromUser, frame.lines[i].text,
+                                       last && blink).c_str());
   }
 
-  String foot(footDate ? footDate : "");
-  if (foot.length() && footTime && strlen(footTime)) foot += " \xC2\xB7 ";
-  if (footTime) foot += footTime;
+  String foot = textString(frame.footerDate);
+  String footTime = textString(frame.footerTime);
+  if (foot.length() && footTime.length()) foot += " \xC2\xB7 ";
+  foot += footTime;
   lv_label_set_text(chatFootLbl, foot.c_str());
 }
 
 #if CHAT_DEMO
 void chatDemo(lv_obj_t *parent) {
   chatCreate(parent);
-  StaticJsonDocument<512> doc;
-  doc["state"] = "speaking";
-  JsonArray lines = doc.createNestedArray("lines");
-  JsonObject a = lines.createNestedObject(); a["role"] = "user";      a["text"] = "今天天气怎么样？";
-  JsonObject b = lines.createNestedObject(); b["role"] = "assistant"; b["text"] = "深圳多云，现在 31 度，今天 26 到 33 度。";
-  JsonObject c = lines.createNestedObject(); c["role"] = "user";      c["text"] = "Claude 干完了吗？";
-  JsonObject d = lines.createNestedObject(); d["role"] = "assistant"; d["text"] = "还在跑，上下文用了 62%，两个会话都在工作中。";
-  chatUpdate(doc.as<JsonObjectConst>(), "07-16 WED", "14:32");
+  ChatFrame frame;
+  frame.state = ChatState::Speaking; frame.lineCount = 1;
+  frame.lines[0] = {false, {"演示字幕", strlen("演示字幕")}};
+  frame.footerDate = {"07-16 WED", 9}; frame.footerTime = {"14:32", 5};
+  chatUpdate(frame);
 }
 #endif

@@ -2,6 +2,7 @@
 #include "colors.h"
 #include "face.h"
 #include "led_bar.h"
+#include "text_view_string.h"
 
 struct OvTier {
   int face, namePx, modelPx, pctPx, badgePx;
@@ -148,17 +149,16 @@ static void overviewRebuild(int n) {
 
 extern uint32_t animFrame;
 
-static void ovUpdateTile(TileW &tw, JsonObjectConst t, const OvTier *tp) {
+static void ovUpdateTile(TileW &tw, const ToolFrame &tool, const OvTier *tp) {
   if (!tw.card) return;
-  const char *id     = t["id"] | "?";
-  const char *status = t["status"] | "idle";
-  const char *model  = t["model"] | "";
-  const char *mood   = t["mood"] | "sleep";
-  int   ctx      = t["context_pct"] | 0;
-  int   sessions = t["sessions"] | 1;
-  bool  working  = String(status) == "working";
-  bool  err      = String(mood) == "error";
-  uint16_t brand = brandColor(id);
+  String id = textString(tool.id);
+  String model = textString(tool.model);
+  String mood = textString(tool.mood);
+  int ctx = tool.contextPercent;
+  int sessions = tool.sessions;
+  bool working = tool.working;
+  bool err = mood == "error";
+  uint16_t brand = brandColor(id.c_str());
 
   if (working) {
     lv_obj_set_style_bg_color(tw.card, lv_color_mix(lv565(brand), lv565(SCREEN_BG), 51), LV_PART_MAIN);
@@ -173,13 +173,13 @@ static void ovUpdateTile(TileW &tw, JsonObjectConst t, const OvTier *tp) {
     lv_obj_set_style_border_width(tw.card, 0, LV_PART_MAIN);
   }
 
-  faceUpdate(tw.face, mood, working, brand, animFrame);
+  faceUpdate(tw.face, mood.length() ? mood.c_str() : "sleep", working, brand, animFrame);
 
   String name(id); name.toUpperCase();
   lv_label_set_text(tw.name, name.c_str());
   lv_obj_set_style_text_color(tw.name, lv565(working ? NAME_ON : NAME_IDLE), LV_PART_MAIN);
 
-  lv_label_set_text(tw.model, model);
+  lv_label_set_text(tw.model, model.c_str());
   lv_obj_set_style_text_color(tw.model, lv565(working ? MODEL_ON : MODEL_IDLE), LV_PART_MAIN);
 
   bool hot = ctx >= 80;
@@ -223,18 +223,19 @@ lv_obj_t *overviewCreate(lv_obj_t *parent) {
   return page;
 }
 
-void overviewUpdate(JsonArrayConst tools, const char *footDate, const char *footTime) {
+void overviewUpdate(const OverviewFrame &frame) {
   if (!ovPage) return;
-  int n = tools.size();
+  int n = frame.toolCount;
   if (n != ovLastCount) { overviewRebuild(n); ovLastCount = n; }
   const OvTier *tp = ovTierFor(n);
   int real = (n >= 4) ? 4 : n;
   for (int i = 0; i < real; i++)
-    ovUpdateTile(ovTiles[i], tools[i], tp);
+    ovUpdateTile(ovTiles[i], frame.tools[i], tp);
 
-  String foot(footDate ? footDate : "");
-  if (foot.length() && footTime && strlen(footTime)) foot += " \xC2\xB7 ";
-  if (footTime) foot += footTime;
+  String foot = textString(frame.footerDate);
+  String footTime = textString(frame.footerTime);
+  if (foot.length() && footTime.length()) foot += " \xC2\xB7 ";
+  foot += footTime;
   lv_label_set_text(ovFootLbl, foot.c_str());
   lv_obj_align(ovFootLbl, LV_ALIGN_BOTTOM_MID, 0, -5);
 }
@@ -242,17 +243,10 @@ void overviewUpdate(JsonArrayConst tools, const char *footDate, const char *foot
 #if OVERVIEW_DEMO
 void overviewDemo(lv_obj_t *parent) {
   overviewCreate(parent);
-  StaticJsonDocument<512> doc;
-  JsonArray tools = doc.createNestedArray("tools");
-  JsonObject a = tools.createNestedObject();
-  a["id"] = "claude"; a["status"] = "working"; a["model"] = "sonnet-5";
-  a["mood"] = "work"; a["context_pct"] = 62; a["sessions"] = 2;
-  JsonObject b = tools.createNestedObject();
-  b["id"] = "codex"; b["status"] = "idle"; b["model"] = "gpt-5.1-codex";
-  b["mood"] = "sweat"; b["context_pct"] = 85; b["sessions"] = 1;
-  JsonObject c = tools.createNestedObject();
-  c["id"] = "grok"; c["status"] = "idle"; c["model"] = "grok-4";
-  c["mood"] = "sleep"; c["context_pct"] = 20; c["sessions"] = 1;
-  overviewUpdate(tools, "07-16 WED", "14:32");
+  OverviewFrame frame;
+  frame.toolCount = 1;
+  frame.tools[0] = {{"claude", 6}, {"sonnet-5", 8}, {"work", 4}, true, 62, 2};
+  frame.footerDate = {"07-16 WED", 9}; frame.footerTime = {"14:32", 5};
+  overviewUpdate(frame);
 }
 #endif

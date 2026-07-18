@@ -4,7 +4,6 @@
 //   lvgl_setup → LVGL 驱动；network → WiFi/UDP/TCP。
 
 #include <TFT_eSPI.h>
-#include <ArduinoJson.h>
 #include <lvgl.h>
 #include "lvgl_setup.h"
 #include "network.h"
@@ -12,13 +11,17 @@
 #include "overlays.h"
 #include "router.h"
 #include "temporary_browsing.h"
+#include "state_frame_consumer.h"
+#include "state_frame_render_adapter.h"
 
 #define ANY_DEMO (LEDBAR_DEMO || FACE_DEMO || OVERVIEW_DEMO || CHAT_DEMO || \
                   SYSTEM_DEMO || CNFONT_DEMO || CLOCK_DEMO || SAVER_DEMO || OVERLAYS_DEMO)
 
 
 static TemporaryBrowsing temporaryBrowsing;
-static JsonDocument frame;
+static LvglStateFrameRenderer frameRenderer;
+static SerialStateFrameLog frameLog;
+static StateFrameConsumer frameConsumer(frameRenderer, &frameLog);
 static PageId automaticPage = PG_OVERVIEW;
 
 static void handleButtonEvent(ButtonEvent event) {
@@ -61,20 +64,19 @@ void loop() {
   String rawFrame;
   ConnectionPhase connection = connectionPoll(nowMs, rawFrame);
   if (rawFrame.length() > 0) {
-    DeserializationError error = deserializeJson(frame, rawFrame);
-    bool valid = !error;
-    bool accepted = connectionReportFrame(valid, nowMs);
-    if (accepted) {
-      automaticPage = applyFrame(frame);
-      connection = ConnectionPhase::Healthy;
+    FrameConsumeResult result = frameConsumer.consume(rawFrame.c_str());
+    connectionReportFrame(result.accepted, nowMs);
+    if (result.accepted) {
+      automaticPage = result.automaticPage;
+      connection = connectionPoll(nowMs, rawFrame);
     } else {
-      Serial.printf("[connection] JSON 解析失败：%s\n", error.c_str());
+      Serial.printf("[state-frame] 拒绝状态帧：%s\n", frameRejectReasonName(result.rejectReason));
     }
   }
 #if !ANY_DEMO
   if (connection != ConnectionPhase::Healthy) {
     if (curPage != PG_WAIT)
-      overlaysUpdate(JsonObjectConst(), 100);
+      overlaysUpdate(OverlayFrame{});
     showPage(PG_WAIT);
     const char *reason = connection == ConnectionPhase::ConnectingWifi
         ? "\xE8\xBF\x9E\xE6\x8E\xA5 WiFi"

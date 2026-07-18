@@ -1,6 +1,7 @@
 #include "page_system.h"
 #include "colors.h"
 #include "led_bar.h"
+#include "text_view_string.h"
 
 static void fmtSpeedParts(float kbps, char *val, size_t vn, char *unit, size_t un) {
   if (kbps >= 1024.0f) { snprintf(val, vn, "%.1f", kbps / 1024.0f); snprintf(unit, un, "M/s"); }
@@ -184,9 +185,9 @@ static void sysUpdateStat(StatW &st, int val) {
   ledBarUpdate(st.bar, onN, lv565(st.sc), false);
 }
 
-void systemUpdate(JsonObjectConst s, const char *footDate, const char *footTime) {
+void systemUpdate(const SystemFrame &frame) {
   if (!sysPage) return;
-  if (s.isNull()) {
+  if (!frame.available) {
     lv_obj_add_flag(sysBody, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(sysFoot, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(sysNoData, LV_OBJ_FLAG_HIDDEN);
@@ -196,24 +197,24 @@ void systemUpdate(JsonObjectConst s, const char *footDate, const char *footTime)
   lv_obj_clear_flag(sysFoot, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(sysNoData, LV_OBJ_FLAG_HIDDEN);
 
-  sysUpdateStat(sysCpu, s["cpu"] | 0);
-  sysUpdateStat(sysMem, s["mem"] | 0);
+  sysUpdateStat(sysCpu, frame.cpuPercent);
+  sysUpdateStat(sysMem, frame.memoryPercent);
 
   char dv[12], du[8], uv[12], uu[8];
-  fmtSpeedParts(s["down_kbps"] | 0.0f, dv, sizeof(dv), du, sizeof(du));
-  fmtSpeedParts(s["up_kbps"]   | 0.0f, uv, sizeof(uv), uu, sizeof(uu));
+  fmtSpeedParts(frame.downloadKbps, dv, sizeof(dv), du, sizeof(du));
+  fmtSpeedParts(frame.uploadKbps, uv, sizeof(uv), uu, sizeof(uu));
   lv_label_set_text(sysDown, (String("\xE2\x86\x93 #cfd8e6 ") + dv + "# " + du).c_str());
   lv_label_set_text(sysUp,   (String("\xE2\x86\x91 #cfd8e6 ") + uv + "# " + uu).c_str());
 
-  JsonObjectConst bat = s["battery"];
-  int pct = bat.isNull() ? 0 : (bat["pct"] | 0);
+  int pct = frame.batteryPercent;
   pct = constrain(pct, 0, 100);
   lv_obj_set_width(sysBattFill, (lv_coord_t)lround(pct / 100.0 * 18));
   lv_label_set_text(sysPct, (String(pct) + "%").c_str());
 
-  String foot(footDate ? footDate : "");
-  if (foot.length() && footTime && strlen(footTime)) foot += "  ";
-  if (footTime) foot += footTime;
+  String foot = textString(frame.footerDate);
+  String footTime = textString(frame.footerTime);
+  if (foot.length() && footTime.length()) foot += "  ";
+  foot += footTime;
   lv_label_set_text(sysFoot, foot.c_str());
   lv_obj_align(sysFoot, LV_ALIGN_BOTTOM_MID, 0, -6);
 }
@@ -221,11 +222,10 @@ void systemUpdate(JsonObjectConst s, const char *footDate, const char *footTime)
 #if SYSTEM_DEMO
 void systemDemo(lv_obj_t *parent) {
   systemCreate(parent);
-  StaticJsonDocument<256> doc;
-  JsonObject s = doc.createNestedObject("system");
-  s["cpu"] = 42; s["mem"] = 67;
-  s["down_kbps"] = 1536.0; s["up_kbps"] = 256.0;
-  s.createNestedObject("battery")["pct"] = 88;
-  systemUpdate(s, "07-16 WED", "14:32");
+  SystemFrame frame;
+  frame.available = true; frame.cpuPercent = 42; frame.memoryPercent = 67;
+  frame.downloadKbps = 1536; frame.uploadKbps = 256; frame.batteryPercent = 88;
+  frame.footerDate = {"07-16 WED", 9}; frame.footerTime = {"14:32", 5};
+  systemUpdate(frame);
 }
 #endif

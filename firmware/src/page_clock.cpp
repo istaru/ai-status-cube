@@ -1,6 +1,7 @@
 #include "page_clock.h"
 #include "colors.h"
 #include "page_saver.h"
+#include "text_view_string.h"
 
 static String clockWeekday(const char *dateCn) {
   String d(dateCn ? dateCn : "");
@@ -43,26 +44,29 @@ lv_obj_t *clockCreate(lv_obj_t *parent) {
   return page;
 }
 
-void clockUpdate(const char *dateCn, const char *dateAscii, const char *time, JsonObjectConst weather) {
+void clockUpdate(const ClockFrame &frame) {
   if (!clkPage) return;
 
-  String head(dateAscii ? dateAscii : "");
+  String dateCn = textString(frame.dateChinese);
+  String head = textString(frame.dateAscii);
   int sp = head.indexOf(' ');
   if (sp > 0) head = head.substring(0, sp);
-  String wd = clockWeekday(dateCn);
+  String wd = clockWeekday(dateCn.c_str());
   String dateRow = head;
   if (wd.length()) { dateRow += " \xC2\xB7 "; dateRow += wd; }
   lv_label_set_text(clkDate, dateRow.c_str());
 
-  lv_label_set_text(clkTime, (time && strlen(time)) ? time : "--:--");
+  String time = textString(frame.time);
+  lv_label_set_text(clkTime, time.length() ? time.c_str() : "--:--");
 
-  if (weather.isNull()) {
+  if (!frame.hasWeather) {
     lv_obj_add_flag(clkWx, LV_OBJ_FLAG_HIDDEN);
   } else {
-    int temp = weather["temp"] | 0, tmin = weather["tmin"] | 0, tmax = weather["tmax"] | 0;
-    String wx(weather["city"] | "");
+    const WeatherFrame &weather = frame.weather;
+    int temp = weather.temperature, tmin = weather.minimum, tmax = weather.maximum;
+    String wx = textString(weather.city);
     if (wx.length()) wx += " \xC2\xB7 ";
-    wx += (const char *)(weather["desc"] | "");
+    wx += textString(weather.description);
     wx += " \xC2\xB7 ";
     wx += "#cfd8e6 " + String(temp) + "\xC2\xB0#";
     wx += "\xEF\xBC\x88" + String(tmin) + "\xC2\xB0~" + String(tmax) + "\xC2\xB0\xEF\xBC\x89";
@@ -74,12 +78,10 @@ void clockUpdate(const char *dateCn, const char *dateAscii, const char *time, Js
 #if CLOCK_DEMO
 void clockDemo(lv_obj_t *parent) {
   clockCreate(parent);
-  StaticJsonDocument<256> doc;
-  JsonObject w = doc.createNestedObject("weather");
-  w["city"] = "\xE6\xB7\xB1\xE5\x9C\xB3";
-  w["desc"] = "\xE5\xA4\x9A\xE4\xBA\x91";
-  w["temp"] = 31; w["tmin"] = 26; w["tmax"] = 33;
-  clockUpdate("2026\xE5\xB9\xB4""7\xE6\x9C\x88""16\xE6\x97\xA5 \xE5\x91\xA8\xE4\xB8\x89",
-              "07-16 WED", "14:32", doc["weather"].as<JsonObjectConst>());
+  ClockFrame frame;
+  frame.dateAscii = {"07-16 WED", 9}; frame.time = {"14:32", 5};
+  frame.hasWeather = true;
+  frame.weather = {{"\xE6\xB7\xB1\xE5\x9C\xB3", 6}, {"\xE5\xA4\x9A\xE4\xBA\x91", 6}, 31, 26, 33};
+  clockUpdate(frame);
 }
 #endif

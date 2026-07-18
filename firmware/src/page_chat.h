@@ -1,9 +1,9 @@
 #pragma once
 #include <lvgl.h>
-#include <ArduinoJson.h>
+#include "state_frame_types.h"
 
 lv_obj_t *chatCreate(lv_obj_t *parent);
-void chatUpdate(JsonObjectConst chat, const char *footDate, const char *footTime);
+void chatUpdate(const ChatFrame &frame);
 
 #ifndef CHAT_DEMO
 #define CHAT_DEMO 0

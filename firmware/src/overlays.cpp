@@ -1,6 +1,7 @@
 #include "overlays.h"
 #include "colors.h"
 #include "lvgl_setup.h"
+#include "text_view_string.h"
 
 static const int MOON_S = 12;
 static lv_obj_t   *bannerLbl  = nullptr;
@@ -53,17 +54,18 @@ void overlaysCreate() {
   bannerBlink = lv_timer_create(bannerBlinkCb, 550, nullptr);
 }
 
-void overlaysUpdate(JsonObjectConst alert, int brightness) {
+void overlaysUpdate(const OverlayFrame &frame) {
   if (bannerLbl) {
-    if (alert.isNull()) {
+    if (!frame.hasAlert) {
       lv_obj_add_flag(bannerLbl, LV_OBJ_FLAG_HIDDEN);
       bannerWarn = false;
     } else {
-      bool warn = String(alert["level"] | "") == "warn";
+      bool warn = frame.warning;
       bannerWarn = warn;
       lv_obj_set_style_bg_color(bannerLbl, lv565(warn ? DANGER : GOOD), LV_PART_MAIN);
       lv_obj_set_style_text_color(bannerLbl, lv565(warn ? BANNER_WARN_FG : BANNER_OK_FG), LV_PART_MAIN);
-      lv_label_set_text(bannerLbl, alert["text"] | "");
+      String alertText = textString(frame.alertText);
+      lv_label_set_text(bannerLbl, alertText.c_str());
       blinkDim = false;
       lv_obj_set_style_bg_opa(bannerLbl, LV_OPA_COVER, LV_PART_MAIN);
       lv_obj_set_style_text_opa(bannerLbl, LV_OPA_COVER, LV_PART_MAIN);
@@ -72,18 +74,16 @@ void overlaysUpdate(JsonObjectConst alert, int brightness) {
     }
   }
   if (moonCv) {
-    if (brightness < 100) lv_obj_clear_flag(moonCv, LV_OBJ_FLAG_HIDDEN);
+    if (frame.brightness < 100) lv_obj_clear_flag(moonCv, LV_OBJ_FLAG_HIDDEN);
     else                  lv_obj_add_flag(moonCv, LV_OBJ_FLAG_HIDDEN);
   }
-  backlightSet(brightness);
+  backlightSet(frame.brightness);
 }
 
 #if OVERLAYS_DEMO
 void overlaysDemo() {
-  JsonDocument doc;
-  JsonObject a = doc.to<JsonObject>();
-  a["level"] = "warn";
-  a["text"]  = "\xE7\x94\xB5\xE9\x87\x8F 18%\xEF\xBC\x8C\xE8\xAF\xB7\xE5\x85\x85\xE7\x94\xB5";
-  overlaysUpdate(a, 25);
+  const char *text = "\xE7\x94\xB5\xE9\x87\x8F 18%\xEF\xBC\x8C\xE8\xAF\xB7\xE5\x85\x85\xE7\x94\xB5";
+  OverlayFrame frame{true, true, {text, strlen(text)}, 25};
+  overlaysUpdate(frame);
 }
 #endif

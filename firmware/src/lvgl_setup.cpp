@@ -28,15 +28,6 @@ static lv_obj_t *waitWhy  = nullptr;
 static lv_obj_t *waitInfo = nullptr;
 PageId curPage = PG_UNINIT;
 
-static PageId pageIdFor(const char *p) {
-  String s(p ? p : "overview");
-  if (s == "clock")  return PG_CLOCK;
-  if (s == "system") return PG_SYSTEM;
-  if (s == "chat")   return PG_CHAT;
-  if (s == "saver")  return PG_SAVER;
-  return PG_OVERVIEW;
-}
-
 static lv_obj_t *makePageWrap(lv_obj_t *scr) {
   lv_obj_t *w = lv_obj_create(scr);
   lv_obj_remove_style_all(w);
@@ -99,22 +90,6 @@ void showPage(PageId which) {
 }
 
 uint32_t animFrame = 0;
-
-PageId applyFrame(JsonDocument &frame) {
-  animFrame++;
-  const char *page      = frame["page"] | "overview";
-  const char *dateCn    = frame["date"] | "";
-  const char *dateAscii = frame["date_ascii"] | "";
-  const char *tm        = frame["time"] | "";
-  PageId pid = pageIdFor(page);
-  overviewUpdate(frame["tools"].as<JsonArrayConst>(), dateAscii, tm);
-  clockUpdate(dateCn, dateAscii, tm, frame["weather"].as<JsonObjectConst>());
-  systemUpdate(frame["system"].as<JsonObjectConst>(), dateAscii, tm);
-  chatUpdate(frame["chat"].as<JsonObjectConst>(), dateAscii, tm);
-  saverUpdate(tm);
-  overlaysUpdate(frame["alert"].as<JsonObjectConst>(), frame["brightness"] | 100);
-  return pid;
-}
 
 void buildUi(lv_obj_t *scr) {
   pageWrap[PG_OVERVIEW] = makePageWrap(scr); overviewCreate(pageWrap[PG_OVERVIEW]);

@@ -1,9 +1,9 @@
 #pragma once
 #include <lvgl.h>
-#include <ArduinoJson.h>
+#include "state_frame_types.h"
 
 void overlaysCreate();
-void overlaysUpdate(JsonObjectConst alert, int brightness);
+void overlaysUpdate(const OverlayFrame &frame);
 
 #ifndef OVERLAYS_DEMO
 #define OVERLAYS_DEMO 0

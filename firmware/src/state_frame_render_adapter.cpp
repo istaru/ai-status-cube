@@ -1,0 +1,45 @@
+#include "state_frame_render_adapter.h"
+
+#include <Arduino.h>
+
+#include "overlays.h"
+#include "page_chat.h"
+#include "page_clock.h"
+#include "page_overview.h"
+#include "page_saver.h"
+#include "page_system.h"
+#include "text_view_string.h"
+
+extern uint32_t animFrame;
+
+void LvglStateFrameRenderer::renderOverview(const OverviewFrame &frame) {
+  animFrame++;
+  overviewUpdate(frame);
+}
+
+void LvglStateFrameRenderer::renderClock(const ClockFrame &frame) { clockUpdate(frame); }
+void LvglStateFrameRenderer::renderSystem(const SystemFrame &frame) { systemUpdate(frame); }
+void LvglStateFrameRenderer::renderChat(const ChatFrame &frame) { chatUpdate(frame); }
+
+void LvglStateFrameRenderer::renderSaver(TextView time) {
+  String value = textString(time);
+  saverUpdate(value.c_str());
+}
+
+void LvglStateFrameRenderer::renderOverlay(const OverlayFrame &frame) { overlaysUpdate(frame); }
+
+void SerialStateFrameLog::truncated(const char *field, size_t originalBytes, size_t limitBytes) {
+  Serial.printf("[state-frame] 字段 %s 已安全截断：原始=%u，上限=%u\n",
+                field, static_cast<unsigned>(originalBytes), static_cast<unsigned>(limitBytes));
+}
+
+const char *frameRejectReasonName(FrameRejectReason reason) {
+  switch (reason) {
+    case FrameRejectReason::InvalidJson: return "JSON 解析失败";
+    case FrameRejectReason::InvalidRoot: return "根节点不是对象";
+    case FrameRejectReason::InvalidType: return "type 不是 state";
+    case FrameRejectReason::UnknownPage: return "page 未知";
+    case FrameRejectReason::None: return "无";
+  }
+  return "未知原因";
+}

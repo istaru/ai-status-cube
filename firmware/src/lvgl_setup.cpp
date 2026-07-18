@@ -1,9 +1,7 @@
-#include <WiFi.h>
 #include <TFT_eSPI.h>
 #include <esp_heap_caps.h>
 #include "lvgl_setup.h"
 #include "colors.h"
-#include "network.h"
 #include "router.h"
 #include "face.h"
 #include "led_bar.h"
@@ -82,17 +80,13 @@ lv_obj_t *waitingCreate(lv_obj_t *parent) {
   return page;
 }
 
-void waitingUpdate() {
+void waitingUpdate(const char *reason, const char *info) {
   if (!waitWhy) return;
-  const char *why = !WiFi.isConnected() ? "\xE8\xBF\x9E\xE6\x8E\xA5 WiFi"
-                  : tcp.connected()     ? "\xE7\xAD\x89\xE5\xBE\x85\xE6\x95\xB0\xE6\x8D\xAE"
-                                        : "\xE7\xAD\x89\xE5\xBE\x85 daemon";
-  lv_label_set_text(waitWhy, why);
+  lv_label_set_text(waitWhy, reason ? reason : "");
   int dots = (millis() / 500) % 4;
   String d; for (int i = 0; i < dots; i++) d += ".";
-  String info = WiFi.isConnected() ? ("IP " + WiFi.localIP().toString() + " " + d)
-                                   : ("WiFi " + d);
-  lv_label_set_text(waitInfo, info.c_str());
+  String detail = String(info ? info : "") + " " + d;
+  lv_label_set_text(waitInfo, detail.c_str());
 }
 
 void showPage(int which) {
@@ -120,10 +114,9 @@ bool automaticPageIsChat() {
   return automaticPage == PG_CHAT;
 }
 
-extern JsonDocument frame;
-extern uint32_t animFrame;
+uint32_t animFrame = 0;
 
-void applyFrame() {
+void applyFrame(JsonDocument &frame) {
   animFrame++;
   const char *page      = frame["page"] | "overview";
   const char *dateCn    = frame["date"] | "";

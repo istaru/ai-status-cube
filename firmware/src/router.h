@@ -15,8 +15,8 @@ enum PageId : int {
 
 extern int curPage;
 void buildUi(lv_obj_t *scr);
-void applyFrame();
-void waitingUpdate();
+void applyFrame(JsonDocument &frame);
+void waitingUpdate(const char *reason, const char *info);
 void showPage(int which);
 void showTemporaryPage(PageId page);
 void resumeAutomaticPage();

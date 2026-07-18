@@ -3,14 +3,9 @@
 //   face/led_bar → 组件；page_* → 各页面；overlays → 覆盖层；boot → 开机动画；
 //   lvgl_setup → LVGL 驱动；network → WiFi/UDP/TCP。
 
-#include <WiFi.h>
-#include <WiFiUdp.h>
 #include <TFT_eSPI.h>
 #include <ArduinoJson.h>
 #include <lvgl.h>
-#include <esp_heap_caps.h>
-#include "secrets.h"
-#include "colors.h"
 #include "lvgl_setup.h"
 #include "network.h"
 #include "boot.h"
@@ -22,8 +17,8 @@
                   SYSTEM_DEMO || CNFONT_DEMO || CLOCK_DEMO || SAVER_DEMO || OVERLAYS_DEMO)
 
 
-static const uint32_t LINK_TIMEOUT_MS = 30 * 1000;
 static ButtonNavigation buttonNavigation;
+static JsonDocument frame;
 
 static void handleNavigationAction(NavigationAction action) {
   switch (action) {
@@ -73,28 +68,40 @@ void setup() {
 #endif
   playBoot();
 
-  wifiEnsure();
-  udp.begin(8464);
+  connectionStart();
 }
 
 void loop() {
-  wifiEnsure();
-  if (!tcp.connected()) {
-    discoverAndConnect();
-  } else {
-    pumpTcp();
+  uint32_t nowMs = millis();
+  String rawFrame;
+  ConnectionPhase connection = connectionPoll(nowMs, rawFrame);
+  if (rawFrame.length() > 0) {
+    DeserializationError error = deserializeJson(frame, rawFrame);
+    bool valid = !error;
+    bool accepted = connectionReportFrame(valid, nowMs);
+    if (accepted) {
+      applyFrame(frame);
+      connection = ConnectionPhase::Healthy;
+    } else {
+      Serial.printf("[connection] JSON 解析失败：%s\n", error.c_str());
+    }
   }
 #if !ANY_DEMO
-  if (!hasFrame || millis() - lastFrameMs > LINK_TIMEOUT_MS) {
-    if (hasFrame) hasFrame = false;
+  if (connection != ConnectionPhase::Healthy) {
     if (curPage != PG_WAIT)
       overlaysUpdate(JsonObjectConst(), 100);
     showPage(PG_WAIT);
-    waitingUpdate();
+    const char *reason = connection == ConnectionPhase::ConnectingWifi
+        ? "\xE8\xBF\x9E\xE6\x8E\xA5 WiFi"
+        : connection == ConnectionPhase::WaitingData
+        ? "\xE7\xAD\x89\xE5\xBE\x85\xE6\x95\xB0\xE6\x8D\xAE"
+        : "\xE5\xAF\xBB\xE6\x89\xBE\xE9\x87\x87\xE9\x9B\x86\xE5\x99\xA8";
+    String ip = connectionIp();
+    waitingUpdate(reason, ip.length() ? ("IP " + ip).c_str() : "WiFi");
   }
-  bool interrupted = !hasFrame || automaticPageIsChat();
+  bool interrupted = connection != ConnectionPhase::Healthy || automaticPageIsChat();
   NavigationAction action = buttonNavigation.update(
-      millis(), digitalRead(PIN_BUTTON) == LOW, interrupted);
+      nowMs, digitalRead(PIN_BUTTON) == LOW, interrupted);
   handleNavigationAction(action);
 #endif
   lv_timer_handler();

@@ -1,16 +1,10 @@
 #pragma once
-#include <WiFi.h>
-#include <WiFiUdp.h>
-#include <ArduinoJson.h>
 
-extern WiFiUDP udp;
-extern WiFiClient tcp;
-extern JsonDocument frame;
-extern bool hasFrame;
-extern uint32_t lastFrameMs;
-extern String lineBuf;
-extern uint32_t animFrame;
+#include <Arduino.h>
 
-void wifiEnsure();
-bool discoverAndConnect();
-void pumpTcp();
+#include "connection_lifecycle.h"
+
+void connectionStart();
+ConnectionPhase connectionPoll(uint32_t nowMs, String &latestFrame);
+bool connectionReportFrame(bool valid, uint32_t nowMs);
+String connectionIp();

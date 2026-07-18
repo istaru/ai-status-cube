@@ -1,73 +1,200 @@
-#include <WiFi.h>
-#include <ArduinoJson.h>
 #include "network.h"
-#include "lvgl_setup.h"
-#include "router.h"
+
+#include <WiFi.h>
+#include <WiFiUdp.h>
+
+#include "latest_frame_buffer.h"
 #include "secrets.h"
+
+namespace {
+constexpr uint16_t kUdpBeaconPort = 8464;
+constexpr char kUdpBeaconMagic[] = "AICUBE1";
+constexpr uint16_t kDefaultTcpPort = 8462;
+constexpr uint32_t kWifiAttemptTimeoutMs = 15000;
 
 WiFiUDP udp;
 WiFiClient tcp;
-JsonDocument frame;
-bool hasFrame = false;
-uint32_t lastFrameMs = 0;
-String lineBuf;
-uint32_t animFrame = 0;
+ConnectionLifecycle lifecycle;
+LatestFrameBuffer frames;
+SemaphoreHandle_t stateMutex = nullptr;
+SemaphoreHandle_t frameMutex = nullptr;
 
-static const uint16_t UDP_BEACON_PORT = 8464;
-static const char    *UDP_BEACON_MAGIC = "AICUBE1";
+class MutexLock {
+ public:
+  explicit MutexLock(SemaphoreHandle_t mutex) : mutex_(mutex) {
+    xSemaphoreTake(mutex_, portMAX_DELAY);
+  }
+  ~MutexLock() { xSemaphoreGive(mutex_); }
+  MutexLock(const MutexLock &) = delete;
+  MutexLock &operator=(const MutexLock &) = delete;
 
-void wifiEnsure() {
-  if (WiFi.isConnected()) return;
-  Serial.printf("[wifi] connecting to %s ...\n", WIFI_SSID);
+ private:
+  SemaphoreHandle_t mutex_;
+};
+
+void setTransport(TransportState state, uint32_t nowMs) {
+  MutexLock lock(stateMutex);
+  lifecycle.setTransport(state, nowMs);
+}
+
+bool retryAllowed(uint32_t nowMs) {
+  MutexLock lock(stateMutex);
+  return lifecycle.retryAllowed(nowMs);
+}
+
+uint32_t retryFailed(uint32_t nowMs) {
+  MutexLock lock(stateMutex);
+  return lifecycle.retryFailed(nowMs);
+}
+
+void networkTask(void *) {
+  bool wifiAttempting = false;
+  bool udpStarted = false;
+  uint32_t wifiStartedAt = 0;
+  String line;
+  line.reserve(LatestFrameBuffer::Capacity);
+  bool frameOverflow = false;
+
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
-  uint32_t t0 = millis();
-  while (!WiFi.isConnected() && millis() - t0 < 15000) {
-    waitingUpdate();
-    lv_timer_handler();
-    delay(300);
-  }
-  Serial.printf("[wifi] %s, ip=%s\n",
-                WiFi.isConnected() ? "connected" : "TIMEOUT, retrying",
-                WiFi.localIP().toString().c_str());
-}
 
-bool discoverAndConnect() {
-  int len = udp.parsePacket();
-  if (len <= 0) return false;
-  char buf[64] = {0};
-  udp.read(buf, sizeof(buf) - 1);
-  if (strncmp(buf, UDP_BEACON_MAGIC, strlen(UDP_BEACON_MAGIC)) != 0) return false;
-  const char *p = strstr(buf, "tcp=");
-  uint16_t port = p ? atoi(p + 4) : 8462;
-  IPAddress ip = udp.remoteIP();
-  Serial.printf("[disc] beacon from %s tcp=%u, connecting...\n", ip.toString().c_str(), port);
-  tcp.stop();
-  if (tcp.connect(ip, port, 3000)) {
-    Serial.println("[tcp] connected");
-    lineBuf = "";
-    return true;
-  }
-  Serial.println("[tcp] connect failed");
-  return false;
-}
+  while (true) {
+    uint32_t nowMs = millis();
+    bool wifiConnected = WiFi.isConnected();
 
-void pumpTcp() {
-  while (tcp.available()) {
-    char c = tcp.read();
-    if (c == '\n') {
-      DeserializationError err = deserializeJson(frame, lineBuf);
-      if (!err) {
-        hasFrame = true;
-        lastFrameMs = millis();
-        applyFrame();
-      } else {
-        Serial.printf("[json] parse error: %s\n", err.c_str());
+    if (!wifiConnected) {
+      if (tcp.connected()) tcp.stop();
+      if (udpStarted) {
+        udp.stop();
+        udpStarted = false;
       }
-      lineBuf = "";
-    } else if (lineBuf.length() < 8192) {
-      lineBuf += c;
+      setTransport(TransportState::Offline, nowMs);
+
+      if (!wifiAttempting && retryAllowed(nowMs)) {
+        Serial.printf("[connection] 连接 WiFi: %s\n", WIFI_SSID);
+        WiFi.begin(WIFI_SSID, WIFI_PASS);
+        wifiAttempting = true;
+        wifiStartedAt = nowMs;
+      } else if (wifiAttempting && nowMs - wifiStartedAt >= kWifiAttemptTimeoutMs) {
+        WiFi.disconnect();
+        wifiAttempting = false;
+        uint32_t delayMs = retryFailed(nowMs);
+        Serial.printf("[connection] WiFi 超时，%lu ms 后重试\n",
+                      static_cast<unsigned long>(delayMs));
+      }
+      vTaskDelay(pdMS_TO_TICKS(20));
+      continue;
     }
+
+    if (wifiAttempting) {
+      wifiAttempting = false;
+      Serial.printf("[connection] WiFi 已连接，IP=%s\n",
+                    WiFi.localIP().toString().c_str());
+    }
+    if (!udpStarted) {
+      udp.begin(kUdpBeaconPort);
+      udpStarted = true;
+    }
+
+    bool dropTcp = false;
+    {
+      MutexLock stateLock(stateMutex);
+      lifecycle.setTransport(tcp.connected() ? TransportState::TcpConnected
+                                             : TransportState::WifiOnly,
+                             nowMs);
+      dropTcp = lifecycle.shouldDropTcp(nowMs);
+    }
+    if (dropTcp) {
+      Serial.println("[connection] 状态帧沉默超时，重新寻找采集器");
+      tcp.stop();
+      setTransport(TransportState::WifiOnly, nowMs);
+    }
+
+    if (!tcp.connected()) {
+      setTransport(TransportState::WifiOnly, nowMs);
+      int packetLength = udp.parsePacket();
+      if (packetLength > 0) {
+        char beacon[64] = {};
+        udp.read(beacon, sizeof(beacon) - 1);
+        if (strncmp(beacon, kUdpBeaconMagic, strlen(kUdpBeaconMagic)) == 0 &&
+            retryAllowed(nowMs)) {
+          const char *portText = strstr(beacon, "tcp=");
+          uint16_t port = portText ? atoi(portText + 4) : kDefaultTcpPort;
+          IPAddress ip = udp.remoteIP();
+          Serial.printf("[connection] 发现采集器 %s:%u\n",
+                        ip.toString().c_str(), port);
+          if (tcp.connect(ip, port, 3000)) {
+            line = "";
+            frameOverflow = false;
+            setTransport(TransportState::TcpConnected, nowMs);
+            Serial.println("[connection] TCP 已连接，等待有效状态帧");
+          } else {
+            uint32_t delayMs = retryFailed(nowMs);
+            Serial.printf("[connection] TCP 失败，%lu ms 后重试\n",
+                          static_cast<unsigned long>(delayMs));
+          }
+        }
+      }
+      vTaskDelay(pdMS_TO_TICKS(20));
+      continue;
+    }
+
+    while (tcp.available()) {
+      char c = static_cast<char>(tcp.read());
+      if (c == '\n') {
+        if (!frameOverflow && line.length() > 0) {
+          MutexLock frameLock(frameMutex);
+          frames.offer(line.c_str(), line.length());
+        } else if (frameOverflow) {
+          Serial.println("[connection] 状态帧超过 8192 字节，已丢弃");
+        }
+        line = "";
+        frameOverflow = false;
+      } else if (!frameOverflow) {
+        if (line.length() < LatestFrameBuffer::Capacity) line += c;
+        else frameOverflow = true;
+      }
+    }
+    if (!tcp.connected()) {
+      setTransport(TransportState::WifiOnly, nowMs);
+      uint32_t delayMs = retryFailed(nowMs);
+      Serial.printf("[connection] TCP 已断开，%lu ms 后重试\n",
+                    static_cast<unsigned long>(delayMs));
+    }
+    vTaskDelay(pdMS_TO_TICKS(5));
   }
+}
+}
+
+void connectionStart() {
+  stateMutex = xSemaphoreCreateMutex();
+  frameMutex = xSemaphoreCreateMutex();
+  xTaskCreate(networkTask, "cube-connection", 8192, nullptr, 1, nullptr);
+}
+
+ConnectionPhase connectionPoll(uint32_t nowMs, String &latestFrame) {
+  static char frame[LatestFrameBuffer::Capacity + 1];
+  bool hasFrame;
+  {
+    MutexLock lock(frameMutex);
+    hasFrame = frames.take(frame, sizeof(frame));
+  }
+  if (hasFrame) latestFrame = frame;
+
+  MutexLock lock(stateMutex);
+  return lifecycle.phase(nowMs);
+}
+
+bool connectionReportFrame(bool valid, uint32_t nowMs) {
+  if (!valid) return false;
+  MutexLock lock(stateMutex);
+  bool wasHealthy = lifecycle.phase(nowMs) == ConnectionPhase::Healthy;
+  lifecycle.frameAccepted(nowMs);
+  bool accepted = lifecycle.phase(nowMs) == ConnectionPhase::Healthy;
+  if (accepted && !wasHealthy) Serial.println("[connection] 摆件连接健康");
+  return accepted;
+}
+
+String connectionIp() {
+  return WiFi.isConnected() ? WiFi.localIP().toString() : String();
 }

@@ -11,40 +11,25 @@
 #include "boot.h"
 #include "overlays.h"
 #include "router.h"
-#include "button_navigation.h"
+#include "temporary_browsing.h"
 
 #define ANY_DEMO (LEDBAR_DEMO || FACE_DEMO || OVERVIEW_DEMO || CHAT_DEMO || \
                   SYSTEM_DEMO || CNFONT_DEMO || CLOCK_DEMO || SAVER_DEMO || OVERLAYS_DEMO)
 
 
-static ButtonNavigation buttonNavigation;
+static TemporaryBrowsing temporaryBrowsing;
 static JsonDocument frame;
+static PageId automaticPage = PG_OVERVIEW;
 
-static void handleNavigationAction(NavigationAction action) {
-  switch (action) {
-    case NavigationAction::ShowClock:
-      Serial.println("[button] 临时浏览：时钟页");
-      showTemporaryPage(PG_CLOCK);
-      break;
-    case NavigationAction::ShowOverview:
-      Serial.println("[button] 临时浏览：总览页");
-      showTemporaryPage(PG_OVERVIEW);
-      break;
-    case NavigationAction::ShowSystem:
-      Serial.println("[button] 临时浏览：系统页");
-      showTemporaryPage(PG_SYSTEM);
-      break;
-    case NavigationAction::ResumeAutomatic:
-      Serial.println("[button] 临时浏览超时，恢复自动展示");
-      resumeAutomaticPage();
-      break;
-    case NavigationAction::DoubleClick:
+static void handleButtonEvent(ButtonEvent event) {
+  switch (event) {
+    case ButtonEvent::MuteRequested:
       Serial.println("[button] 已识别双击；静音功能待实现");
       break;
-    case NavigationAction::LongPress:
+    case ButtonEvent::ReconfigureRequested:
       Serial.println("[button] 已识别长按；重新配网功能待实现");
       break;
-    case NavigationAction::None:
+    case ButtonEvent::None:
       break;
   }
 }
@@ -80,7 +65,7 @@ void loop() {
     bool valid = !error;
     bool accepted = connectionReportFrame(valid, nowMs);
     if (accepted) {
-      applyFrame(frame);
+      automaticPage = applyFrame(frame);
       connection = ConnectionPhase::Healthy;
     } else {
       Serial.printf("[connection] JSON 解析失败：%s\n", error.c_str());
@@ -99,10 +84,13 @@ void loop() {
     String ip = connectionIp();
     waitingUpdate(reason, ip.length() ? ("IP " + ip).c_str() : "WiFi");
   }
-  bool interrupted = connection != ConnectionPhase::Healthy || automaticPageIsChat();
-  NavigationAction action = buttonNavigation.update(
-      nowMs, digitalRead(PIN_BUTTON) == LOW, interrupted);
-  handleNavigationAction(action);
+  BrowseInterrupt interrupt = connection != ConnectionPhase::Healthy
+      ? BrowseInterrupt::Connection
+      : automaticPage == PG_CHAT ? BrowseInterrupt::Chat : BrowseInterrupt::None;
+  BrowseOutput display = temporaryBrowsing.update({
+      nowMs, digitalRead(PIN_BUTTON) == LOW, automaticPage, interrupt});
+  handleButtonEvent(display.event);
+  showPage(display.page);
 #endif
   lv_timer_handler();
   delay(5);

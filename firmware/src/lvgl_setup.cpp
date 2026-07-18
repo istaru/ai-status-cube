@@ -26,9 +26,7 @@ static lv_obj_t *pageWrap[PG_COUNT] = {};
 static lv_obj_t *waitWrap = nullptr;
 static lv_obj_t *waitWhy  = nullptr;
 static lv_obj_t *waitInfo = nullptr;
-static PageId automaticPage = PG_OVERVIEW;
-static int temporaryPage = PG_UNINIT;
-int curPage = PG_UNINIT;
+PageId curPage = PG_UNINIT;
 
 static PageId pageIdFor(const char *p) {
   String s(p ? p : "overview");
@@ -89,7 +87,7 @@ void waitingUpdate(const char *reason, const char *info) {
   lv_label_set_text(waitInfo, detail.c_str());
 }
 
-void showPage(int which) {
+void showPage(PageId which) {
   if (which == curPage) return;
   for (int i = 0; i < PG_COUNT; i++) {
     if (i == which) lv_obj_clear_flag(pageWrap[i], LV_OBJ_FLAG_HIDDEN);
@@ -100,38 +98,22 @@ void showPage(int which) {
   curPage = which;
 }
 
-void showTemporaryPage(PageId page) {
-  temporaryPage = page;
-  showPage(page);
-}
-
-void resumeAutomaticPage() {
-  temporaryPage = PG_UNINIT;
-  showPage(automaticPage);
-}
-
-bool automaticPageIsChat() {
-  return automaticPage == PG_CHAT;
-}
-
 uint32_t animFrame = 0;
 
-void applyFrame(JsonDocument &frame) {
+PageId applyFrame(JsonDocument &frame) {
   animFrame++;
   const char *page      = frame["page"] | "overview";
   const char *dateCn    = frame["date"] | "";
   const char *dateAscii = frame["date_ascii"] | "";
   const char *tm        = frame["time"] | "";
   PageId pid = pageIdFor(page);
-  automaticPage = pid;
   overviewUpdate(frame["tools"].as<JsonArrayConst>(), dateAscii, tm);
   clockUpdate(dateCn, dateAscii, tm, frame["weather"].as<JsonObjectConst>());
   systemUpdate(frame["system"].as<JsonObjectConst>(), dateAscii, tm);
   chatUpdate(frame["chat"].as<JsonObjectConst>(), dateAscii, tm);
   saverUpdate(tm);
-  if (pid == PG_CHAT || temporaryPage == PG_UNINIT) showPage(pid);
-  else                                               showPage(temporaryPage);
   overlaysUpdate(frame["alert"].as<JsonObjectConst>(), frame["brightness"] | 100);
+  return pid;
 }
 
 void buildUi(lv_obj_t *scr) {

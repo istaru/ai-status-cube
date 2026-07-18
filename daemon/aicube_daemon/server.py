@@ -65,7 +65,7 @@ class PushServer:
                 c.close()
 
 
-def start_ingest_server(collectors: dict, chat=None):
+def start_ingest_server(collector_group, chat=None):
     """HTTP 接收：Claude statusLine 钩子（/statusline）、报错事件打点（/event）、
     对话字幕（/chat）"""
 
@@ -78,14 +78,15 @@ def start_ingest_server(collectors: dict, chat=None):
                 self.send_error(400)
                 return
             if self.path == "/statusline":
-                collectors["claude"].ingest(payload)
+                if not collector_group.ingest_statusline(payload):
+                    self.send_error(503)
+                    return
             elif self.path == "/event":
                 # {"tool": "claude", "event": "error"} → 该工具皱眉 ERROR_FACE_HOLD 秒
-                col = collectors.get(payload.get("tool"))
-                if not col or payload.get("event") != "error":
+                if payload.get("event") != "error" or not collector_group.mark_error(
+                        payload.get("tool"), time.time(), config.ERROR_FACE_HOLD):
                     self.send_error(400)
                     return
-                col.mark_error(time.time(), config.ERROR_FACE_HOLD)
             elif self.path == "/chat":
                 # {"state": "listening|thinking|speaking", "role": "user|assistant",
                 #  "text": "..."} → 摆件切到字幕页并滚动显示

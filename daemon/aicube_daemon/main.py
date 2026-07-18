@@ -8,10 +8,7 @@ import time
 
 from . import config
 from .chat import ChatService
-from .collectors.claude import ClaudeCollector
-from .collectors.codex import CodexCollector
-from .collectors.gemini import GeminiCollector
-from .collectors.grok import GrokCollector
+from .collector_group import CollectorGroup
 from .frame import FrameBuilder, FrameData
 from .server import PushServer, start_beacon, start_ingest_server
 from .sysmon import SysMonService
@@ -19,13 +16,12 @@ from .weather import WeatherService
 
 
 def run():
-    collectors = {c.tool: c for c in [ClaudeCollector(), CodexCollector(),
-                                      GeminiCollector(), GrokCollector()]}
+    collector_group = CollectorGroup.defaults(config.TOOL_SLOTS)
 
     push = PushServer()
     push.start()
     chat = ChatService()
-    start_ingest_server(collectors, chat)
+    start_ingest_server(collector_group, chat)
     start_beacon()
     weather = WeatherService()
     sysmon = SysMonService()
@@ -38,7 +34,7 @@ def run():
         frame = builder(FrameData(
             now=now,
             dt=datetime.datetime.now(),
-            tools=[collectors[t].poll(now) for t in config.TOOL_SLOTS],
+            tools=collector_group.poll(now),
             weather=weather.get(),
             system=sysmon.get(),
             chat=chat.get(now),

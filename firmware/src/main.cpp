@@ -16,13 +16,43 @@
 #include "boot.h"
 #include "overlays.h"
 #include "router.h"
+#include "button_navigation.h"
 
 #define ANY_DEMO (LEDBAR_DEMO || FACE_DEMO || OVERVIEW_DEMO || CHAT_DEMO || \
                   SYSTEM_DEMO || CNFONT_DEMO || CLOCK_DEMO || SAVER_DEMO || OVERLAYS_DEMO)
 
 
 static const uint32_t LINK_TIMEOUT_MS = 30 * 1000;
-static const int PAGE_WAIT = -1;
+static ButtonNavigation buttonNavigation;
+
+static void handleNavigationAction(NavigationAction action) {
+  switch (action) {
+    case NavigationAction::ShowClock:
+      Serial.println("[button] 临时浏览：时钟页");
+      showTemporaryPage(PG_CLOCK);
+      break;
+    case NavigationAction::ShowOverview:
+      Serial.println("[button] 临时浏览：总览页");
+      showTemporaryPage(PG_OVERVIEW);
+      break;
+    case NavigationAction::ShowSystem:
+      Serial.println("[button] 临时浏览：系统页");
+      showTemporaryPage(PG_SYSTEM);
+      break;
+    case NavigationAction::ResumeAutomatic:
+      Serial.println("[button] 临时浏览超时，恢复自动展示");
+      resumeAutomaticPage();
+      break;
+    case NavigationAction::DoubleClick:
+      Serial.println("[button] 已识别双击；静音功能待实现");
+      break;
+    case NavigationAction::LongPress:
+      Serial.println("[button] 已识别长按；重新配网功能待实现");
+      break;
+    case NavigationAction::None:
+      break;
+  }
+}
 
 void setup() {
   Serial.begin(115200);
@@ -31,6 +61,7 @@ void setup() {
   Serial.printf("[dbg] pins: MOSI=%d SCLK=%d CS=%d DC=%d RST=%d BL=%d\n",
                 TFT_MOSI, TFT_SCLK, TFT_CS, TFT_DC, TFT_RST, TFT_BL);
   Serial.flush();
+  pinMode(PIN_BUTTON, INPUT_PULLUP);
 
   tft.init();
   tft.setRotation(1);
@@ -56,11 +87,15 @@ void loop() {
 #if !ANY_DEMO
   if (!hasFrame || millis() - lastFrameMs > LINK_TIMEOUT_MS) {
     if (hasFrame) hasFrame = false;
-    if (curPage != PAGE_WAIT)
+    if (curPage != PG_WAIT)
       overlaysUpdate(JsonObjectConst(), 100);
-    showPage(PAGE_WAIT);
+    showPage(PG_WAIT);
     waitingUpdate();
   }
+  bool interrupted = !hasFrame || automaticPageIsChat();
+  NavigationAction action = buttonNavigation.update(
+      millis(), digitalRead(PIN_BUTTON) == LOW, interrupted);
+  handleNavigationAction(action);
 #endif
   lv_timer_handler();
   delay(5);

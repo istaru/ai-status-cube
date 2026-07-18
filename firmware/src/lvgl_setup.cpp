@@ -24,14 +24,13 @@ lv_obj_t *statusLabel = nullptr;
 
 // ---- 帧路由 · 失联页 · UI 组装（工单 11）----
 
-enum PageId { PG_OVERVIEW = 0, PG_CLOCK, PG_SYSTEM, PG_CHAT, PG_SAVER, PG_COUNT };
-static const int PAGE_WAIT   = -1;
-static const int PAGE_UNINIT = -2;
 static lv_obj_t *pageWrap[PG_COUNT] = {};
 static lv_obj_t *waitWrap = nullptr;
 static lv_obj_t *waitWhy  = nullptr;
 static lv_obj_t *waitInfo = nullptr;
-int       curPage  = PAGE_UNINIT;
+static PageId automaticPage = PG_OVERVIEW;
+static int temporaryPage = PG_UNINIT;
+int curPage = PG_UNINIT;
 
 static PageId pageIdFor(const char *p) {
   String s(p ? p : "overview");
@@ -102,9 +101,23 @@ void showPage(int which) {
     if (i == which) lv_obj_clear_flag(pageWrap[i], LV_OBJ_FLAG_HIDDEN);
     else            lv_obj_add_flag(pageWrap[i], LV_OBJ_FLAG_HIDDEN);
   }
-  if (which == PAGE_WAIT) lv_obj_clear_flag(waitWrap, LV_OBJ_FLAG_HIDDEN);
+  if (which == PG_WAIT) lv_obj_clear_flag(waitWrap, LV_OBJ_FLAG_HIDDEN);
   else                    lv_obj_add_flag(waitWrap, LV_OBJ_FLAG_HIDDEN);
   curPage = which;
+}
+
+void showTemporaryPage(PageId page) {
+  temporaryPage = page;
+  showPage(page);
+}
+
+void resumeAutomaticPage() {
+  temporaryPage = PG_UNINIT;
+  showPage(automaticPage);
+}
+
+bool automaticPageIsChat() {
+  return automaticPage == PG_CHAT;
 }
 
 extern JsonDocument frame;
@@ -117,15 +130,14 @@ void applyFrame() {
   const char *dateAscii = frame["date_ascii"] | "";
   const char *tm        = frame["time"] | "";
   PageId pid = pageIdFor(page);
-  showPage(pid);
-  switch (pid) {
-    case PG_OVERVIEW: overviewUpdate(frame["tools"].as<JsonArrayConst>(), dateAscii, tm); break;
-    case PG_CLOCK:    clockUpdate(dateCn, dateAscii, tm, frame["weather"].as<JsonObjectConst>()); break;
-    case PG_SYSTEM:   systemUpdate(frame["system"].as<JsonObjectConst>(), dateAscii, tm); break;
-    case PG_CHAT:     chatUpdate(frame["chat"].as<JsonObjectConst>(), dateAscii, tm); break;
-    case PG_SAVER:    saverUpdate(tm); break;
-    default: break;
-  }
+  automaticPage = pid;
+  overviewUpdate(frame["tools"].as<JsonArrayConst>(), dateAscii, tm);
+  clockUpdate(dateCn, dateAscii, tm, frame["weather"].as<JsonObjectConst>());
+  systemUpdate(frame["system"].as<JsonObjectConst>(), dateAscii, tm);
+  chatUpdate(frame["chat"].as<JsonObjectConst>(), dateAscii, tm);
+  saverUpdate(tm);
+  if (pid == PG_CHAT || temporaryPage == PG_UNINIT) showPage(pid);
+  else                                               showPage(temporaryPage);
   overlaysUpdate(frame["alert"].as<JsonObjectConst>(), frame["brightness"] | 100);
 }
 
@@ -138,7 +150,7 @@ void buildUi(lv_obj_t *scr) {
   waitWrap = makePageWrap(scr); waitingCreate(waitWrap);
   overlaysCreate();
   if (statusLabel) lv_obj_add_flag(statusLabel, LV_OBJ_FLAG_HIDDEN);
-  showPage(PAGE_WAIT);
+  showPage(PG_WAIT);
 }
 
 // ---- LVGL flush 回调 ----

@@ -1,6 +1,7 @@
 #include "page_chat.h"
 #include "colors.h"
 #include "face.h"
+#include "font_fallback.h"
 #include "text_view_string.h"
 
 extern uint32_t animFrame;
@@ -98,7 +99,7 @@ lv_obj_t *chatCreate(lv_obj_t *parent) {
   lv_obj_set_style_pad_row(chatLinesBox, 5, LV_PART_MAIN);
 
   chatFootLbl = lv_label_create(page);
-  lv_obj_set_style_text_font(chatFootLbl, &lv_font_montserrat_10, LV_PART_MAIN);
+  lv_obj_set_style_text_font(chatFootLbl, smallLatinFont(), LV_PART_MAIN);
   lv_obj_set_style_text_color(chatFootLbl, lv565(FOOT_TIME), LV_PART_MAIN);
   lv_obj_set_style_text_letter_space(chatFootLbl, 1, LV_PART_MAIN);
   lv_obj_set_width(chatFootLbl, LV_PCT(100));

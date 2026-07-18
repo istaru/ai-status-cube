@@ -1,6 +1,7 @@
 #include "page_overview.h"
 #include "colors.h"
 #include "face.h"
+#include "font_fallback.h"
 #include "led_bar.h"
 #include "text_view_string.h"
 
@@ -209,7 +210,7 @@ lv_obj_t *overviewCreate(lv_obj_t *parent) {
   ovPage = page;
 
   ovFootLbl = lv_label_create(parent);
-  lv_obj_set_style_text_font(ovFootLbl, &lv_font_montserrat_10, LV_PART_MAIN);
+  lv_obj_set_style_text_font(ovFootLbl, smallLatinFont(), LV_PART_MAIN);
   lv_obj_set_style_text_color(ovFootLbl, lv565(FOOT_C), LV_PART_MAIN);
   lv_obj_set_style_bg_color(ovFootLbl, lv565(FOOT_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(ovFootLbl, LV_OPA_COVER, LV_PART_MAIN);

@@ -4,8 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>YOY（佑伊） · 屏幕预览</title>
-<!-- 表情用的像素字体（联网加载，离线时退回等宽字体，不影响布局） -->
-<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<!-- 联网加载的字体（离线时退回系统字体，不影响布局）：
+     Press Start 2P = 表情像素字；Montserrat / Noto Sans SC = 「固件模拟」
+     渲染模式用的真机字库同款（固件拉丁/数字用 Montserrat、中文用 Noto Sans SC） -->
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Montserrat:wght@400;600;700&family=Noto+Sans+SC:wght@400;700&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #efe8d8;
@@ -507,6 +509,39 @@
   footer { color: var(--ink-dim); font-size: 11.5px; text-align: center; max-width: 44ch; line-height: 1.7; }
   code { font-family: var(--font-mono); background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; font-size: 11px; }
 
+  /* ---- 渲染模式「固件模拟」：把浏览器画面"降级"成真机 LVGL 的实际效果 ----
+     与设计稿模式的差异逐条对应固件实现：
+     1) 字体换真机字库同款：拉丁/数字 Montserrat、中文 Noto Sans SC；
+     2) 表情字号贴到固件 faceFont 的取档结果（8/12/16/20px，见 face.cpp）；
+     3) LVGL 画不了文字辉光：所有 text-shadow 关掉（盒子发光 box-shadow 保留，
+        对应 lv_obj 的 shadow 样式）；
+     4) 汗珠是纯色小圆点（真机没有 💧 emoji 位图，见 face.cpp 的 drop 对象）；
+     5) 整屏过 RGB565 量化滤镜（页面加载时 JS 注入 SVG feComponentTransfer，
+        R/B 32 阶、G 64 阶），还原 16 位色的色阶/色带。 */
+  .screen.fw { filter: url(#rgb565); }
+  .screen.fw.night { filter: url(#rgb565) brightness(.3); }
+  .screen.fw * { text-shadow: none !important; }
+  .screen.fw .t-name, .screen.fw .t-model, .screen.fw .ctxrow .pct, .screen.fw .usagerow .pct,
+  .screen.fw .usagerow .u-label, .screen.fw .badge, .screen.fw .ov-foot, .screen.fw .foot-time,
+  .screen.fw .clk-date, .screen.fw .clk-time, .screen.fw .stat-val, .screen.fw .stat-label,
+  .screen.fw .saver-robot, .screen.fw .saver-zz, .screen.fw .saver-time,
+  .screen.fw .boot-logo, .screen.fw .pv-logo, .screen.fw .pv-info {
+    font-family: 'Montserrat', var(--font-sans);
+  }
+  .screen.fw .chat-line, .screen.fw .chat-name, .screen.fw .chat-state, .screen.fw .banner,
+  .screen.fw .clk-weather, .screen.fw .sys-sub, .screen.fw .boot-msg, .screen.fw .pv-why {
+    font-family: 'Noto Sans SC', var(--font-sans);
+  }
+  .screen.fw .c1 .face { font-size: 20px; }
+  .screen.fw .c2 .face { font-size: 12px; }
+  .screen.fw .c3 .face { font-size: 8px; }
+  .screen.fw .chat-face { font-size: 12px; }
+  .screen.fw .boot-face { font-size: 16px; }
+  .screen.fw .tile-card[data-mood="sweat"] .face::after {
+    content: ""; width: .5em; height: .5em; border-radius: 50%;
+    background: var(--chat); filter: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .cube-led, .banner, .banner.warn { animation: none; transition: none; }
     .face, .chat-face { animation: none !important; transition: none !important; }
@@ -758,6 +793,15 @@
       </div>
     </div>
     <div class="group">
+      <!-- 固件模拟：同一页面按真机 LVGL 的实际能力重渲（字库/字号/无文字辉光/
+           RGB565 色阶/纯色汗珠点），用来对照设计稿和真机的差距 -->
+      <span class="group-label">渲染模式</span>
+      <div class="btn-row" id="modeBtns">
+        <button data-mode-btn="design" class="active">设计稿</button>
+        <button data-mode-btn="fw">固件模拟</button>
+      </div>
+    </div>
+    <div class="group">
       <span class="group-label">总览工具数（田字格）</span>
       <div class="btn-row" id="ovCountBtns">
         <button data-ovcount-btn="1">1 个 · 整屏</button>
@@ -829,7 +873,10 @@
     配合夜间背光看效果最准。开机动画（A11）：上电本地播放，不依赖 daemon；
     元旦 / 1024 / 圣诞当天问候语换彩蛋版。配网页（E1）：WiFi 连不上 3 次或
     长按按钮进入，摆件开热点 <code>YOY-SETUP</code>，手机连上后自动弹出
-    配网网页（见 <code>docs/配网页面预览.html</code>）。
+    配网网页（见 <code>docs/配网页面预览.html</code>）。渲染模式「固件模拟」：
+    按真机 LVGL 的实际能力重渲同一页面——字库换 Montserrat / Noto Sans SC、
+    表情字号贴 <code>face.cpp</code> 的 8/12/16/20px 四档、去掉 LVGL 画不了的
+    文字辉光、汗珠变纯色圆点、整屏过 RGB565 量化滤镜，用来对照设计稿与真机差距。
   </footer>
 </div>
 
@@ -1036,6 +1083,35 @@
       document.querySelectorAll('[data-night-btn]').forEach(function (x) { x.classList.remove('active'); });
       b.classList.add('active');
       screen.classList.toggle('night', b.getAttribute('data-night-btn') === 'night');
+    });
+  });
+
+  // ---- 渲染模式「固件模拟」----
+  // RGB565 量化滤镜：R/B 各 32 阶、G 64 阶，用 SVG feComponentTransfer 的
+  // discrete 离散表把每个通道掰成对应阶数，还原 16 位色屏的色阶/色带
+  (function () {
+    function table(n) {
+      var v = [];
+      for (var i = 0; i < n; i++) v.push((i / (n - 1)).toFixed(4));
+      return v.join(' ');
+    }
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', '0');
+    svg.setAttribute('height', '0');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.position = 'absolute';
+    svg.innerHTML = '<filter id="rgb565"><feComponentTransfer>' +
+      '<feFuncR type="discrete" tableValues="' + table(32) + '"/>' +
+      '<feFuncG type="discrete" tableValues="' + table(64) + '"/>' +
+      '<feFuncB type="discrete" tableValues="' + table(32) + '"/>' +
+      '</feComponentTransfer></filter>';
+    document.body.appendChild(svg);
+  })();
+  document.querySelectorAll('[data-mode-btn]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('[data-mode-btn]').forEach(function (x) { x.classList.remove('active'); });
+      b.classList.add('active');
+      screen.classList.toggle('fw', b.getAttribute('data-mode-btn') === 'fw');
     });
   });
 </script>

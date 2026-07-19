@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <string.h>
 
-#include "latest_frame_buffer.h"
+#include "network/latest_frame_buffer.h"
 
 int main() {
   LatestFrameBuffer frames;

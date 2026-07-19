@@ -5,8 +5,8 @@ JSON 状态帧，渲染五页面 + 叠加层 + 开机动画。
 
 ## 架构
 
-- **多模块应用**：`src/` 下 13 个 `.cpp` / `.h` 文件，各有明确边界。
-  `main.cpp`（~67 行）只做 `setup()` 和 `loop()` 接线与节拍。
+- **多模块应用**：`src/` 按职责分三个子目录（页面 / 组件 / 网络），共享的
+  胶水与域类型留在根目录。`main.cpp` 只做 `setup()` 和 `loop()` 接线与节拍。
 - **模块清单**：
 
   ```
@@ -15,23 +15,36 @@ JSON 状态帧，渲染五页面 + 叠加层 + 开机动画。
     colors.h              — 全部 RGB565 调色板常量 + C565/lv565/brandColor
     lvgl_setup.h/.cpp     — LVGL 驱动（lvFlush/lvglInit）+ 背光 PWM + 页面路由（
                             buildUi/applyFrame/showPage/waitingUpdate）
-    face.h/.cpp           — 表情脸 Canvas 组件（faceCreate/faceUpdate）
-    led_bar.h/.cpp        — LED 分段条组件（ledBarCreate/ledBarUpdate）
-    page_overview.h/.cpp  — 总览页田字格
-    page_clock.h/.cpp     — 时钟页
-    page_saver.h/.cpp     — 屏保页（星星呼吸 + 睡眠机器人）
-    page_system.h/.cpp    — 系统页（CPU/内存双卡 + 网速 + 电量）
-    page_chat.h/.cpp      — 对话字幕页（小智三态 + 滚动字幕）
-    overlays.h/.cpp       — 电量横幅 + 夜间月牙画面覆盖层
-    boot.h/.cpp           — 开机动画（本地播放，不依赖 daemon）
-    cnfont.h/.cpp         — 中文字库验收演示
-    network.h/.cpp        — 非阻塞摆件连接 module（后台 WiFi / UDP / TCP adapter）
-    connection_lifecycle.* — 连接状态、沉默超时与 1/2/4/8 秒退避策略
-    latest_frame_buffer.* — 跨任务只保留最新完整状态帧
-    temporary_browsing.* — 按键时序、临时页面、超时与打断的最终页面选择
-    page_id.h             — 页面标识（临时浏览与 LVGL adapter 共用）
     router.h              — 页面路由接口声明
+    state_frame_consumer.* — 状态帧解析/校验/路由（网络 → 渲染的管线中枢）
+    state_frame_render_adapter.* — 状态帧 → LVGL 各页面更新的适配器
+    state_frame_types.h   — 状态帧域类型（页面/覆盖层共享）
+    temporary_browsing.*  — 按键时序、临时页面、超时与打断的最终页面选择
+    text_view_string.h    — 帧文本视图工具
+    portal_page.h         — 配网页 HTML（编译期由 tools/gen_portal_page.py 生成，勿手改）
+    pages/
+      page_overview.h/.cpp — 总览页田字格
+      page_clock.h/.cpp    — 时钟页
+      page_saver.h/.cpp    — 屏保页（星星呼吸 + 睡眠机器人）
+      page_system.h/.cpp   — 系统页（CPU/内存双卡 + 网速 + 电量）
+      page_chat.h/.cpp     — 对话字幕页（小智三态 + 滚动字幕）
+      page_id.h            — 页面标识（临时浏览与 LVGL adapter 共用）
+    components/
+      face.h/.cpp          — 表情脸 Canvas 组件（faceCreate/faceUpdate）
+      led_bar.h/.cpp       — LED 分段条组件（ledBarCreate/ledBarUpdate）
+      overlays.h/.cpp      — 电量横幅 + 夜间月牙画面覆盖层
+      boot.h/.cpp          — 开机动画（本地播放，不依赖 daemon）
+      cnfont.h/.cpp        — 中文字库验收演示
+      font_fallback.h/.cpp — 中文字库缺字回退
+    network/
+      network.h/.cpp       — 非阻塞摆件连接（后台 WiFi / UDP / TCP adapter）
+      connection_lifecycle.* — 连接状态、沉默超时与 1/2/4/8 秒退避策略
+      latest_frame_buffer.* — 跨任务只保留最新完整状态帧
+      wifi_provisioning.*  — AP 配网（E1）：热点 + 强制门户 + NVS 凭据
   ```
+
+  跨目录引用写完整路径（如 `#include "components/face.h"`），同目录内与
+  根目录头文件用裸文件名（`src/` 在编译 include 路径上）。
 
 - **UI 框架**：LVGL v8（Flex/Grid 布局），所有页面在 `buildUi()` 中一次性创建，
   运行时只更新控件属性，不创建/销毁控件

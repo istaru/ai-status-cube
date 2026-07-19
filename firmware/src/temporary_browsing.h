@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-#include "page_id.h"
+#include "pages/page_id.h"
 
 enum class BrowseInterrupt {
   None,

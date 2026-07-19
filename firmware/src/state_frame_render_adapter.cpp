@@ -2,12 +2,12 @@
 
 #include <Arduino.h>
 
-#include "overlays.h"
-#include "page_chat.h"
-#include "page_clock.h"
-#include "page_overview.h"
-#include "page_saver.h"
-#include "page_system.h"
+#include "components/overlays.h"
+#include "pages/page_chat.h"
+#include "pages/page_clock.h"
+#include "pages/page_overview.h"
+#include "pages/page_saver.h"
+#include "pages/page_system.h"
 #include "text_view_string.h"
 
 extern uint32_t animFrame;

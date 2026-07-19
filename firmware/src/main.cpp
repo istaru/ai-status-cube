@@ -6,14 +6,14 @@
 #include <TFT_eSPI.h>
 #include <lvgl.h>
 #include "lvgl_setup.h"
-#include "network.h"
-#include "boot.h"
-#include "overlays.h"
+#include "network/network.h"
+#include "components/boot.h"
+#include "components/overlays.h"
 #include "router.h"
 #include "temporary_browsing.h"
 #include "state_frame_consumer.h"
 #include "state_frame_render_adapter.h"
-#include "wifi_provisioning.h"
+#include "network/wifi_provisioning.h"
 
 #define ANY_DEMO (LEDBAR_DEMO || FACE_DEMO || OVERVIEW_DEMO || CHAT_DEMO || \
                   SYSTEM_DEMO || CNFONT_DEMO || CLOCK_DEMO || SAVER_DEMO || OVERLAYS_DEMO)

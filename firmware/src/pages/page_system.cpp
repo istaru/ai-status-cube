@@ -1,6 +1,6 @@
 #include "page_system.h"
 #include "colors.h"
-#include "led_bar.h"
+#include "components/led_bar.h"
 #include "text_view_string.h"
 
 static void fmtSpeedParts(float kbps, char *val, size_t vn, char *unit, size_t un) {

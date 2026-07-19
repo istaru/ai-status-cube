@@ -8,7 +8,7 @@
 
 #include <atomic>
 
-#include "page_id.h"
+#include "pages/page_id.h"
 #include "portal_page.h"
 #include "router.h"
 

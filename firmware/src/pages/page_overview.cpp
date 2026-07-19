@@ -1,8 +1,8 @@
 #include "page_overview.h"
 #include "colors.h"
-#include "face.h"
-#include "font_fallback.h"
-#include "led_bar.h"
+#include "components/face.h"
+#include "components/font_fallback.h"
+#include "components/led_bar.h"
 #include "text_view_string.h"
 
 struct OvTier {

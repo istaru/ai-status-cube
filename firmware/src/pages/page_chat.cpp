@@ -1,7 +1,7 @@
 #include "page_chat.h"
 #include "colors.h"
-#include "face.h"
-#include "font_fallback.h"
+#include "components/face.h"
+#include "components/font_fallback.h"
 #include "text_view_string.h"
 
 extern uint32_t animFrame;

@@ -1,6 +1,6 @@
 #include <assert.h>
 
-#include "connection_lifecycle.h"
+#include "network/connection_lifecycle.h"
 
 int main() {
   ConnectionLifecycle lifecycle;

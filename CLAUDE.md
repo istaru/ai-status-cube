@@ -8,14 +8,14 @@
 原因：`sim_cube.py` 是终端文字版模拟器，只能在命令行里看；
 `docs/sim_cube_preview.html` 是可以直接用浏览器打开的像素屏效果预览。
 两者渲染的页面语义（总览页 / 时钟页 / 系统页的内容、状态、配色规则）必须保持
-一致，不能只改一处。真机固件（`firmware/src/` 下各页面模块）也应同步更新，
+一致，不能只改一处。真机固件（`firmware/src/pages/` 下各页面模块）也应同步更新，
 以 `docs/sim_cube_preview.html` 为像素级基准。
 
 涉及的具体对应关系：
 - 页面布局/字段/配色改了 → `sim_cube_preview.html` 里对应页面的 HTML/CSS 也要改
 - 屏幕尺寸、分辨率相关的改动 → `sim_cube_preview.html` 的 `.cube` / `.screen` 尺寸
   也要同步换算（当前基准：2.0 寸 ST7789，320×240，见 `docs/adr/0004-语音优先-esp32s3.md`）
-- 固件 `firmware/src/page_*.cpp` 的渲染逻辑也应同步更新，与预览保持视觉一致
+- 固件 `firmware/src/pages/page_*.cpp` 的渲染逻辑也应同步更新，与预览保持视觉一致
 - 配网网页（E1）的唯一事实来源是 `docs/配网页面预览.html`（浏览器直接预览），
   编译时由 `firmware/tools/gen_portal_page.py` 自动生成 `firmware/src/portal_page.h`
   （已 gitignore），**不要手改生成文件**；改配网页只改 docs 那份即可

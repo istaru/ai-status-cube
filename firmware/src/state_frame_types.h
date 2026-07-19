@@ -2,7 +2,7 @@
 
 #include <stddef.h>
 
-#include "page_id.h"
+#include "pages/page_id.h"
 
 struct TextView {
   // 视图只在 StateFrameRenderer 的当前同步回调内有效，adapter 不得保存 data。

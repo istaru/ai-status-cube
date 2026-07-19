@@ -10,10 +10,6 @@ constexpr char kProvisioningApSsid[] = "AICUBE-SETUP";
 // 读 NVS 里保存的凭据；存在返回 true
 bool provisioningLoadCredentials(String &ssid, String &pass);
 
-// 上一次配网因 5 分钟无人操作而超时重启 → 本次启动允许退回 secrets.h
-// 写死凭据兜底（读取即清除，仅生效一次；断电重新上电后仍是配网优先）
-bool provisioningFallbackToHardcoded();
-
 // 请求进入配网（可从任意任务调用：网络任务连不上 3 次 / 长按按钮）
 void provisioningRequest();
 

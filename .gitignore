@@ -5,7 +5,6 @@ nohup.out
 .vscode/settings.json
 
 # 固件
-firmware/include/secrets.h
 firmware/.pio/
 # 由 tools/gen_portal_page.py 从 docs/配网页面预览.html 编译前生成
 firmware/src/portal_page.h

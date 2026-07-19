@@ -4,7 +4,6 @@
 #include <WiFiUdp.h>
 
 #include "latest_frame_buffer.h"
-#include "secrets.h"
 #include "wifi_provisioning.h"
 
 namespace {
@@ -59,15 +58,10 @@ void networkTask(void *) {
   line.reserve(LatestFrameBuffer::Capacity);
   bool frameOverflow = false;
 
-  // 凭据优先级（E1）：① 手动配网存的 NVS；② 配网超时后的一次性兜底才用
-  // secrets.h 写死凭据；③ 两者都没有 → 直接进配网模式
+  // 凭据（E1）：只认手动配网存的 NVS；没有就进配网模式
   String wifiSsid, wifiPass;
   if (provisioningLoadCredentials(wifiSsid, wifiPass)) {
     Serial.println("[connection] 使用配网保存的 WiFi 凭据");
-  } else if (provisioningFallbackToHardcoded()) {
-    wifiSsid = WIFI_SSID;
-    wifiPass = WIFI_PASS;
-    Serial.println("[connection] 配网超时兜底：本次使用写死的 WiFi 凭据");
   } else {
     Serial.println("[connection] 无配网凭据，进入配网模式");
     provisioningRequest();

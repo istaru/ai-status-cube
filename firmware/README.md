@@ -123,7 +123,9 @@ cd firmware
    | CS | TFT_CS | 10 |
    | BLK | TFT_BL | 14 |
 
-3. **填 WiFi**：改 `include/secrets.h`（已 gitignore）里的 SSID/密码；
+3. **配 WiFi**：无需改代码。首次开机（或长按按钮）进入配网模式，手机连
+   热点 `AICUBE-SETUP`，在自动弹出的配网页里选 WiFi 输密码即可（E1，
+   凭据存 NVS，换网重复此流程）；
 4. **USB 连板刷入**：开发板有两个 Type-C 口，丝印标 `USB`/`COM` 的那个
    （经原生 USB CDC 转串口）用来刷机，不要插标 `USB-OTG` 的那个（直连
    GPIO19/20 原生 USB，PlatformIO 找不到串口）：
@@ -167,7 +169,6 @@ cd firmware
 
 ## 已知取舍（正式版补齐）
 
-- 配网是硬编码 WiFi，AP 配网（E1）后续替换；
 - 表情是 LVGL Canvas 矢量脸（4 种情绪），6-8 帧位图动画等 UI 设计稿定稿后升级；
 - 天气只显示温度数字和城市名，天气图标/现象图标待字库或位图资源；
 - 屏保星星闪烁为简单呼吸动画，精细帧动画待后续排期。

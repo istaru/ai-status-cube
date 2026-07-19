@@ -18,7 +18,7 @@ void cnFontDemo(lv_obj_t *parent) {
   cnLine(col, &lv_font_noto_sc_14, "内存 · 深圳 · 多云 · 周三");
   cnLine(col, &lv_font_noto_sc_14, "2026年7月16日 周三 · 31°（26°~33°）");
   cnLine(col, &lv_font_noto_sc_14, "电量 18%，请充电");
-  cnLine(col, &lv_font_noto_sc_12, "小智 · 回答中 · 聆听中 · 思考中");
+  cnLine(col, &lv_font_noto_sc_12, "佑伊 · 回答中 · 聆听中 · 思考中");
   cnLine(col, &lv_font_noto_sc_12, "你 今天天气怎么样？");
   cnLine(col, &lv_font_noto_sc_12, "智 还在跑，上下文用了 62%");
   cnLine(col, &lv_font_noto_sc_12, "你好！程序员节快乐");

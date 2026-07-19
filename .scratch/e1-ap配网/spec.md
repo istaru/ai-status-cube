@@ -11,8 +11,8 @@
 1. 摆件连不上 WiFi（无凭据，或连续 3 次 15s 超时）→ 自动进入配网模式；
    开机时长按按钮（GPIO18）→ 强制进入配网模式（改 WiFi 时用）；
    运行中长按按钮（已有 `ButtonEvent::ReconfigureRequested` 钩子）→ 同上。
-2. 配网模式：摆件开热点 `AICUBE-SETUP`（开放网络），屏幕复用 PG_WAIT 页
-   显示「配网模式 / 连接热点 AICUBE-SETUP」提示。
+2. 配网模式：摆件开热点 `YOY-SETUP`（开放网络），屏幕复用 PG_WAIT 页
+   显示「配网模式 / 连接热点 YOY-SETUP」提示。
 3. 手机连热点 → 强制门户自动弹出配网页（Android/iOS 探测 URL 一律 302 到
    `192.168.4.1`）→ 扫描列表选 WiFi → 输密码 → 提交。
 4. 固件把凭据写入 NVS（Preferences，ns=`aicube`）→ 回应成功页 → 重启。

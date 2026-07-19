@@ -42,13 +42,13 @@ DIM_MARK = "\033[38;2;110;115;125m"
 ERR_MARK = "\033[38;2;255;77;94m"   # 报错表情用红色（同预览页 --danger）
 NAME = {"claude": "Claude", "codex": "Codex", "grok": "Grok", "gemini": "Gemini"}
 
-# 对话字幕页（A6）：小智机器人三态表情（真屏幕上是位图动画）
+# 对话字幕页（A6）：佑伊机器人三态表情（真屏幕上是位图动画）
 CHAT_FACES = {
     "listening": (["[•_•]", "[•‿•]"], "聆听中…"),
     "thinking":  (["[•~•]", "[•-•]"], "思考中…"),
     "speaking":  (["[◕‿◕]", "[•▿•]"], "回答中"),
 }
-CHAT_MARK = "\033[38;2;127;212;255m"  # 小智=天蓝（同预览页 --chat）
+CHAT_MARK = "\033[38;2;127;212;255m"  # 佑伊=天蓝（同预览页 --chat）
 
 # 开机彩蛋（A11）：节日当天开机动画的问候语换成彩蛋版
 BOOT_EGGS = {
@@ -160,11 +160,11 @@ def render(state: dict) -> str:
             _line(f"{state['date']} {state['time']}", "^"),
         ]
     elif state.get("page") == "chat":
-        # 对话字幕页（A6）：小智三态表情 + 最近几条对话滚动字幕
+        # 对话字幕页（A6）：佑伊三态表情 + 最近几条对话滚动字幕
         c = state.get("chat") or {}
         faces, label = CHAT_FACES.get(c.get("state"), CHAT_FACES["listening"])
         face = f"{CHAT_MARK}{faces[_frame % len(faces)]}{RESET}"
-        lines.append(_line(f" {face} 小智 · {label}"))
+        lines.append(_line(f" {face} 佑伊 · {label}"))
         rows = []
         for ln in c.get("lines") or []:
             who = "你" if ln["role"] == "user" else "智"
@@ -229,7 +229,7 @@ def boot_frames(today: "datetime.date" = None) -> list:
     frames = []
     for face, msg in [("[-_-]", ""), ("[•_•]", ""), (f"{color}[◕‿◕]{RESET}", greeting)]:
         frames.append("\n".join([
-            CLEAR + _title_line("AI CUBE"),
+            CLEAR + _title_line("YOY"),
             _line(),
             _line(face, "^"),
             _line(msg, "^"),

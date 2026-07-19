@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AI 状态摆件 · 屏幕预览</title>
+<title>YOY（佑伊） · 屏幕预览</title>
 <style>
   :root {
     --bg: #efe8d8;
@@ -303,7 +303,7 @@
   .led-bar i.on { background: var(--rc, var(--claude)); box-shadow: 0 0 5px var(--rc, var(--claude)); border-color: transparent; }
   .led-bar.hot i.on { background: var(--danger); box-shadow: 0 0 6px var(--danger); }
 
-  /* ---- 对话字幕页（A6）：小智机器人三态表情 + 滚动字幕 ---- */
+  /* ---- 对话字幕页（A6）：佑伊机器人三态表情 + 滚动字幕 ---- */
   .chat-page { gap: 8px; }
   .chat-head { display: flex; align-items: center; gap: 9px; flex: none; }
   .chat-face {
@@ -372,9 +372,9 @@
   .boot-msg { font-size: 12px; color: #cfd8e6; letter-spacing: .06em; min-height: 1.2em; }
   @keyframes boot-in { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
-  /* ---- 配网页（E1）：真机复用 PG_WAIT 等待页骨架（AI CUBE 琥珀 logo +
+  /* ---- 配网页（E1）：真机复用 PG_WAIT 等待页骨架（YOY 琥珀 logo +
      中文提示 + 等宽信息行），连不上 WiFi 3 次或长按按钮触发，此时摆件
-     开着热点 AICUBE-SETUP，手机连上后弹出 docs/配网页面预览.html ---- */
+     开着热点 YOY-SETUP，手机连上后弹出 docs/配网页面预览.html ---- */
   .provision-page { align-items: center; justify-content: center; gap: 12px; text-align: center; }
   .pv-logo {
     font-size: 28px; font-weight: 700; letter-spacing: .18em; color: var(--amber);
@@ -456,7 +456,7 @@
 
 <div class="wrap">
   <header>
-    <p class="eyebrow">AI Status Cube · 屏幕预览（田字格布局）</p>
+    <p class="eyebrow">YOY · 佑伊 · 屏幕预览（田字格布局）</p>
     <h1>总览页改成按工具数量切格子</h1>
     <p class="sub">1 个工具在跑就整屏都是它，2 个左右对切，3 个按田字格 2×2 分布（第 4 格留空），4 个（Claude / Codex / Gemini / Grok 全在跑）正好填满田字格。格子越大，机器人图标、字号、上下文条分辨率都跟着放大，不是简单缩放。下方"总览工具数"按钮可以切四种情况看效果。</p>
   </header>
@@ -641,12 +641,12 @@
       </div>
 
       <!-- 对话字幕页（A6）：语音对话进行中凌驾于常规页面，静默 10 秒自动退出。
-           小智表情三态：聆听/思考/回答；字幕由 daemon 的 /chat 入口打点推送 -->
+           佑伊表情三态：聆听/思考/回答；字幕由 daemon 的 /chat 入口打点推送 -->
       <div class="page chat-page" data-page="chat" hidden>
         <div class="chat-head">
           <span class="chat-face" id="chatFace">◕‿◕</span>
           <span class="chat-title">
-            <span class="chat-name">小智</span>
+            <span class="chat-name">佑伊</span>
             <span class="chat-state" id="chatState">回答中</span>
           </span>
         </div>
@@ -660,11 +660,11 @@
       </div>
 
       <!-- 配网页（E1）：真机复用 PG_WAIT 等待页，WiFi 连不上 3 次或长按按钮进入；
-           手机连热点 AICUBE-SETUP 后弹出的网页见 docs/配网页面预览.html -->
+           手机连热点 YOY-SETUP 后弹出的网页见 docs/配网页面预览.html -->
       <div class="page provision-page" data-page="provision" hidden>
-        <div class="pv-logo">AI CUBE</div>
+        <div class="pv-logo">YOY</div>
         <div class="pv-why">配网模式 · 手机连热点</div>
-        <div class="pv-info">AICUBE-SETUP &gt; 192.168.4.1 <span class="dots" id="pvDots">.</span></div>
+        <div class="pv-info">YOY-SETUP &gt; 192.168.4.1 <span class="dots" id="pvDots">.</span></div>
       </div>
 
       <!-- 屏保页（A10）：夜间空闲时 daemon 推 page:"saver"，通常与夜间背光 25% 同时出现 -->
@@ -676,7 +676,7 @@
 
       <!-- 开机动画（A11）：覆盖层，页面加载时自动播一遍，可用下方按钮重播 -->
       <div class="boot" id="bootOverlay" aria-hidden="true">
-        <div class="boot-logo">AI CUBE</div>
+        <div class="boot-logo">YOY</div>
         <div class="boot-face" id="bootFace">[-_-]</div>
         <div class="boot-msg" id="bootMsg"></div>
       </div>
@@ -724,8 +724,8 @@
       </div>
     </div>
     <div class="group">
-      <!-- A6 演示：小智三态表情，对应 daemon /chat 的 state 字段 -->
-      <span class="group-label">小智对话状态（A6，见「对话页」）</span>
+      <!-- A6 演示：佑伊三态表情，对应 daemon /chat 的 state 字段 -->
+      <span class="group-label">佑伊对话状态（A6，见「对话页」）</span>
       <div class="btn-row" id="chatStateBtns">
         <button data-chat-state-btn="listening">👂 聆听</button>
         <button data-chat-state-btn="thinking">💭 思考</button>
@@ -758,13 +758,13 @@
     对应 daemon 每秒推送一帧的动画节拍。表情四档（A8）：工作轮播 / 空闲闭眼 /
     上下文 ≥80% 冒汗（挂汗珠）/ 报错皱眉（红色，POST <code>/event</code> 打点后保持 30 秒），
     优先级 报错 &gt; 冒汗 &gt; 工作 &gt; 睡眠。对话字幕页（A6）：任何脚本 POST
-    <code>/chat</code> 即切入，滚动显示最近对话，静默 10 秒自动退回；小智表情
+    <code>/chat</code> 即切入，滚动显示最近对话，静默 10 秒自动退回；佑伊表情
     聆听/思考/回答三态。夜间模式（A7）：daemon 每帧推 <code>brightness</code>，
     23:00~7:00 降到 25%，真机映射 BLK 引脚 PWM，这里以整屏变暗近似。
     屏保页（A10）：夜间 + 全部空闲时替代时钟/系统轮换，呼吸动画 + 小字时间，
     配合夜间背光看效果最准。开机动画（A11）：上电本地播放，不依赖 daemon；
     元旦 / 1024 / 圣诞当天问候语换彩蛋版。配网页（E1）：WiFi 连不上 3 次或
-    长按按钮进入，摆件开热点 <code>AICUBE-SETUP</code>，手机连上后自动弹出
+    长按按钮进入，摆件开热点 <code>YOY-SETUP</code>，手机连上后自动弹出
     配网网页（见 <code>docs/配网页面预览.html</code>）。
   </footer>
 </div>
@@ -888,7 +888,7 @@
   // A8 表情系统 END
   // ============================================================
 
-  // ---- A6 对话字幕页：小智三态表情（与 sim_cube.py 的 CHAT_FACES 一一对应）----
+  // ---- A6 对话字幕页：佑伊三态表情（与 sim_cube.py 的 CHAT_FACES 一一对应）----
   var CHAT_FRAMES = {
     listening: ['•_•', '•‿•'],
     thinking:  ['•~•', '•-•'],
@@ -916,7 +916,7 @@
     });
   });
 
-  // 小智表情与机器人表情共用同一个 550ms 节拍
+  // 佑伊表情与机器人表情共用同一个 550ms 节拍
   if (!reduceMotion) {
     setInterval(function () { tickChatFace(frameIdx); }, 550);
   } else {

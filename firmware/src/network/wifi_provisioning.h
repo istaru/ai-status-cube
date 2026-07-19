@@ -3,9 +3,10 @@
 #include <Arduino.h>
 
 // AP 配网（E1，规格见 .scratch/e1-ap配网/spec.md）。
-// 凭据存 NVS（Preferences ns="aicube"），没有时调用方退回 secrets.h。
+// 凭据只存 NVS（Preferences ns="aicube"——内部代号沿用 aicube，改动会丢
+// 已配好的 WiFi，产品名 YOY 只体现在用户可见处）。
 
-constexpr char kProvisioningApSsid[] = "AICUBE-SETUP";
+constexpr char kProvisioningApSsid[] = "YOY-SETUP";
 
 // 读 NVS 里保存的凭据；存在返回 true
 bool provisioningLoadCredentials(String &ssid, String &pass);

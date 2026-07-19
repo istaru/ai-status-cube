@@ -54,7 +54,7 @@ lv_obj_t *waitingCreate(lv_obj_t *parent) {
   lv_obj_set_style_shadow_color(logo, lv565(AMBER), LV_PART_MAIN);
   lv_obj_set_style_shadow_width(logo, 16, LV_PART_MAIN);
   lv_obj_set_style_shadow_opa(logo, LV_OPA_40, LV_PART_MAIN);
-  lv_label_set_text(logo, "AI CUBE");
+  lv_label_set_text(logo, "YOY");
 
   waitWhy = lv_label_create(page);
   lv_obj_set_style_text_font(waitWhy, &lv_font_noto_sc_14, LV_PART_MAIN);

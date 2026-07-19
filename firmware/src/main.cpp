@@ -42,7 +42,7 @@ static void handleButtonEvent(ButtonEvent event) {
 void setup() {
   Serial.begin(115200);
   delay(2000);
-  Serial.println("\n[boot] AICUBE firmware");
+  Serial.println("\n[boot] YOY firmware");
   Serial.printf("[dbg] pins: MOSI=%d SCLK=%d CS=%d DC=%d RST=%d BL=%d\n",
                 TFT_MOSI, TFT_SCLK, TFT_CS, TFT_DC, TFT_RST, TFT_BL);
   Serial.flush();

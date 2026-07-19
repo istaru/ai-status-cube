@@ -45,7 +45,7 @@ void playBoot() {
   lv_obj_set_style_shadow_opa(logo, LV_OPA_70, LV_PART_MAIN);
   lv_obj_set_style_transform_pivot_x(logo, LV_PCT(50), LV_PART_MAIN);
   lv_obj_set_style_transform_pivot_y(logo, LV_PCT(50), LV_PART_MAIN);
-  lv_label_set_text(logo, "AI CUBE");
+  lv_label_set_text(logo, "YOY");
 
   lv_obj_t *face = faceCreate(ov, 48);
   faceUpdate(face, "sleep", false, CLA, 0);

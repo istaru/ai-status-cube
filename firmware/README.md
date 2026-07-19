@@ -27,7 +27,7 @@ JSON 状态帧，渲染五页面 + 叠加层 + 开机动画。
       page_clock.h/.cpp    — 时钟页
       page_saver.h/.cpp    — 屏保页（星星呼吸 + 睡眠机器人）
       page_system.h/.cpp   — 系统页（CPU/内存双卡 + 网速 + 电量）
-      page_chat.h/.cpp     — 对话字幕页（小智三态 + 滚动字幕）
+      page_chat.h/.cpp     — 对话字幕页（佑伊三态 + 滚动字幕）
       page_id.h            — 页面标识（临时浏览与 LVGL adapter 共用）
     components/
       face.h/.cpp          — 表情脸 Canvas 组件（faceCreate/faceUpdate）
@@ -63,7 +63,7 @@ JSON 状态帧，渲染五页面 + 叠加层 + 开机动画。
 | 总览页 | `page_overview` | 田字格工具状态：表情脸 + 工具名 + 模型名 + LED 上下文条 + 多会话角标 |
 | 时钟页 | `page_clock` | 大字时间 + 日期（中文星期）+ 天气（城市·现象·温度） |
 | 系统页 | `page_system` | CPU/内存双卡 + 网速 + 电量图标 |
-| 对话页 | `page_chat` | 语音对话字幕 + 小智三态表情 |
+| 对话页 | `page_chat` | 语音对话字幕 + 佑伊三态表情 |
 | 屏保页 | `page_saver` | 夜间星星闪烁 + 睡眠机器人 + 小字时间 |
 | 等待页 | `lvgl_setup`（内联） | daemon 断连/未就绪时的回退画面 |
 
@@ -124,7 +124,7 @@ cd firmware
    | BLK | TFT_BL | 14 |
 
 3. **配 WiFi**：无需改代码。首次开机（或长按按钮）进入配网模式，手机连
-   热点 `AICUBE-SETUP`，在自动弹出的配网页里选 WiFi 输密码即可（E1，
+   热点 `YOY-SETUP`，在自动弹出的配网页里选 WiFi 输密码即可（E1，
    凭据存 NVS，换网重复此流程）；
 4. **USB 连板刷入**：开发板有两个 Type-C 口，丝印标 `USB`/`COM` 的那个
    （经原生 USB CDC 转串口）用来刷机，不要插标 `USB-OTG` 的那个（直连
@@ -146,7 +146,7 @@ cd firmware
 
 ## 预期效果
 
-- 上电：开机动画（AI CUBE logo 亮起 → 机器人睁眼 → 问候语），不依赖网络；
+- 上电：开机动画（YOY logo 亮起 → 机器人睁眼 → 问候语），不依赖网络；
 - 连上 WiFi 前/断开 daemon 超 30 秒：等待画面（A5，"等待电脑连接…" + 时钟，
   不显示过期数据）；
 - 收到状态帧后按 `page` 渲染：总览田字格（品牌色发光边框 / Canvas 机器人表情 /

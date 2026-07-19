@@ -81,7 +81,7 @@ lv_obj_t *chatCreate(lv_obj_t *parent) {
   lv_obj_set_style_text_font(chatNameLbl, &lv_font_noto_sc_14, LV_PART_MAIN);
   lv_obj_set_style_text_color(chatNameLbl, lv565(CHAT_NAME), LV_PART_MAIN);
   lv_obj_set_style_text_letter_space(chatNameLbl, 1, LV_PART_MAIN);
-  lv_label_set_text(chatNameLbl, "小智");
+  lv_label_set_text(chatNameLbl, "佑伊");
 
   chatStateLbl = lv_label_create(title);
   lv_obj_set_style_text_font(chatStateLbl, &lv_font_noto_sc_12, LV_PART_MAIN);

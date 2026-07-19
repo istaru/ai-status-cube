@@ -156,6 +156,22 @@
     z-index: 4;
   }
 
+  /* ---- 灯阱格栅强度（对照 Divoom 用）----
+     关：纯净液晶画面（无点阵/扫描线）；
+     轻：默认档，当前真机 overlays.cpp 的 grille 就是这套参数；
+     重：Divoom 风 LED 灯珠面罩——每 4px 一颗圆形"灯珠"（透明圆心 = 亮珠），
+        珠间是明显的黑色格栅（radial-gradient 平铺，320px 宽 ≈ 80 珠/行，
+        接近 Pixoo-64 的颗粒度）。重档下扫描线关闭（格栅自带横向分隔）。 */
+  .screen.g-off { background: radial-gradient(130% 100% at 50% 6%, #171a22, #030405 70%); }
+  .screen.g-off::after { display: none; }
+  .screen.g-heavy::after { display: none; }
+  .screen.g-heavy::before {
+    content: "";
+    position: absolute; inset: 0; z-index: 4; pointer-events: none;
+    background: radial-gradient(circle at 2px 2px,
+      transparent 1.2px, rgba(0,0,0,.62) 2px) 0 0 / 4px 4px;
+  }
+
   .page { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 13px 15px; }
   .page[hidden] { display: none; }
   /* 总览页改成贴边九宫格布局，不需要 page 自带内边距/flex，留给网格自己切；
@@ -802,6 +818,16 @@
       </div>
     </div>
     <div class="group">
+      <!-- 三档对照：轻 = 真机当前 grille 参数；重 = Divoom 风 LED 灯珠面罩，
+           选定后再把对应参数同步进 overlays.cpp -->
+      <span class="group-label">灯阱格栅（Divoom 质感强度）</span>
+      <div class="btn-row" id="grilleBtns">
+        <button data-grille-btn="off">关</button>
+        <button data-grille-btn="light" class="active">轻 · 真机当前</button>
+        <button data-grille-btn="heavy">重 · Divoom 风</button>
+      </div>
+    </div>
+    <div class="group">
       <span class="group-label">总览工具数（田字格）</span>
       <div class="btn-row" id="ovCountBtns">
         <button data-ovcount-btn="1">1 个 · 整屏</button>
@@ -1112,6 +1138,17 @@
       document.querySelectorAll('[data-mode-btn]').forEach(function (x) { x.classList.remove('active'); });
       b.classList.add('active');
       screen.classList.toggle('fw', b.getAttribute('data-mode-btn') === 'fw');
+    });
+  });
+
+  // ---- 灯阱格栅强度：关 / 轻（真机当前）/ 重（Divoom 风灯珠面罩）----
+  document.querySelectorAll('[data-grille-btn]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('[data-grille-btn]').forEach(function (x) { x.classList.remove('active'); });
+      b.classList.add('active');
+      var v = b.getAttribute('data-grille-btn');
+      screen.classList.toggle('g-off', v === 'off');
+      screen.classList.toggle('g-heavy', v === 'heavy');
     });
   });
 </script>

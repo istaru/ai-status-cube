@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>YOY（佑伊） · 屏幕预览</title>
+<!-- 表情用的像素字体（联网加载，离线时退回等宽字体，不影响布局） -->
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #efe8d8;
@@ -34,6 +36,8 @@
 
     --font-sans: "Segoe UI", ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
     --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+    /* 表情专用像素字体：让 YOY 三个字母本身成为"脸"（复古点阵感） */
+    --font-pixel: 'Press Start 2P', monospace;
   }
   :root[data-theme="dark"] {
     --bg: #171208;
@@ -203,29 +207,68 @@
 
   .face {
     flex: none; border-radius: 4px; display: flex; align-items: center; justify-content: center;
-    font-weight: 700; letter-spacing: -1px;
+    font-family: var(--font-pixel); font-weight: 400; letter-spacing: 0;
     background: #0e1118; color: #4b5262; border: 1px solid rgba(255,255,255,.07);
+    transition: color .3s, border-color .3s, text-shadow .3s, transform .3s;
+    will-change: transform, color;
   }
-  .working .face {
+  /* 工作状态：品牌色光晕 + 呼吸缩放 */
+  .tile-card.working .face {
     color: var(--rc); border-color: color-mix(in srgb, var(--rc) 55%, transparent);
     text-shadow: 0 0 6px var(--rc), 0 0 14px color-mix(in srgb, var(--rc) 65%, transparent);
     box-shadow: 0 0 10px -1px var(--rc);
+    animation: faceWork 1.2s ease-in-out infinite;
+  }
+  @keyframes faceWork {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.04); }
   }
 
   /* ---- A8 表情系统：mood 由 daemon 推导（报错皱眉 > 上下文快满冒汗 > 工作 > 睡眠），
-     与 sim_cube.py 的 ROBOT_FACES 一一对应。冒汗档在表情右上角挂一滴汗珠；
-     报错档整个表情变红（同 --danger，即上下文条 ≥80% 的红）。 ---- */
+     与 sim_cube.py 的 ROBOT_FACES 一一对应。表情是"YOY 字母脸"：
+     mood 决定字母帧（YOY/YoY 工作、Y0Y 冒汗、YxY 报错、yoy 睡眠），
+     并各配一段 CSS 动画：工作呼吸 / 睡眠打盹 / 冒汗抖动（挂汗珠）/ 报错闪烁。
+     冒汗、报错都变红（同 --danger，即上下文条 ≥80% 的红）。 ---- */
   .face { position: relative; }
+  /* 空闲（sleep）：暗淡 + 慢呼吸打盹 */
+  .tile-card[data-mood="sleep"] .face {
+    color: #4b5262; border-color: rgba(255,255,255,.07);
+    text-shadow: none; box-shadow: none;
+    opacity: .7;
+    animation: faceSleep 2.8s ease-in-out infinite;
+  }
+  @keyframes faceSleep {
+    0%, 100% { transform: scale(1); opacity: .7; }
+    50% { transform: scale(.96); opacity: .5; }
+  }
+  /* 快满（sweat）：变红抖动（帧内容 Y0Y，"O 变 0"），右上角挂汗珠 */
+  .tile-card[data-mood="sweat"] .face {
+    color: var(--danger); border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+    text-shadow: 0 0 6px var(--danger), 0 0 14px color-mix(in srgb, var(--danger) 65%, transparent);
+    box-shadow: 0 0 10px -1px var(--danger);
+    animation: faceSweat .3s infinite alternate;
+  }
+  @keyframes faceSweat {
+    0% { transform: translate(-1px, 1px) rotate(-1deg); }
+    100% { transform: translate(1px, -1px) rotate(1deg); }
+  }
   .tile-card[data-mood="sweat"] .face::after {
     content: "💧"; position: absolute; top: -18%; right: -16%; font-size: .5em;
+    font-family: var(--font-sans);
     filter: drop-shadow(0 0 3px rgba(108,158,255,.8));
     animation: drip 1.2s ease-in-out infinite;
   }
   @keyframes drip { 0%,100% { transform: translateY(0); opacity: .55; } 50% { transform: translateY(2px); opacity: 1; } }
+  /* 报错（error）：红色 + 硬切闪烁 */
   .tile-card[data-mood="error"] .face {
     color: var(--danger); border-color: color-mix(in srgb, var(--danger) 55%, transparent);
     text-shadow: 0 0 6px var(--danger), 0 0 14px color-mix(in srgb, var(--danger) 65%, transparent);
     box-shadow: 0 0 10px -1px var(--danger);
+    animation: faceError .5s steps(1) infinite;
+  }
+  @keyframes faceError {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .2; transform: scale(.9); }
   }
   .t-name { font-weight: 700; letter-spacing: .05em; color: #7d8594; line-height: 1; }
   .working .t-name { color: #f2f4f8; text-shadow: 0 0 8px color-mix(in srgb, var(--rc) 55%, transparent); }
@@ -309,11 +352,29 @@
   .chat-face {
     width: 40px; height: 40px; border-radius: 4px; flex: none;
     display: flex; align-items: center; justify-content: center;
-    font-size: 14px; font-weight: 700; letter-spacing: -1px;
+    font-family: var(--font-pixel); font-size: 14px; font-weight: 400; letter-spacing: 0;
     background: #0e1118; color: var(--chat);
     border: 1px solid color-mix(in srgb, var(--chat) 55%, transparent);
     text-shadow: 0 0 6px var(--chat), 0 0 14px color-mix(in srgb, var(--chat) 65%, transparent);
     box-shadow: 0 0 10px -1px var(--chat);
+    transition: transform .3s; will-change: transform;
+  }
+  /* 佑伊三态各配一段动画：聆听轻呼吸 / 思考左右摇头 / 回答放大说话 */
+  .chat-page[data-chat-state="listening"] .chat-face { animation: chatListen 1.5s ease-in-out infinite; }
+  @keyframes chatListen {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(.95); }
+  }
+  .chat-page[data-chat-state="thinking"] .chat-face { animation: chatThink 1s ease-in-out infinite; }
+  @keyframes chatThink {
+    0%, 100% { transform: rotate(0deg) scale(1); }
+    25% { transform: rotate(-3deg) scale(1.02); }
+    75% { transform: rotate(3deg) scale(1.02); }
+  }
+  .chat-page[data-chat-state="speaking"] .chat-face { animation: chatSpeak .8s ease-in-out infinite alternate; }
+  @keyframes chatSpeak {
+    0% { transform: scale(1); }
+    100% { transform: scale(1.1); }
   }
   .chat-title { display: flex; flex-direction: column; gap: 3px; }
   .chat-name { font-size: 13px; font-weight: 700; letter-spacing: .08em; color: #f2f4f8; }
@@ -366,7 +427,7 @@
     animation: boot-in .7s ease-out;
   }
   .boot-face {
-    font-family: var(--font-mono); font-size: 19px; font-weight: 700; color: var(--claude);
+    font-family: var(--font-pixel); font-size: 19px; font-weight: 400; color: var(--claude);
     text-shadow: 0 0 8px var(--claude);
   }
   .boot-msg { font-size: 12px; color: #cfd8e6; letter-spacing: .06em; min-height: 1.2em; }
@@ -448,6 +509,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .cube-led, .banner, .banner.warn { animation: none; transition: none; }
+    .face, .chat-face { animation: none !important; transition: none !important; }
     .tile-card[data-mood="sweat"] .face::after { animation: none; }
   }
 </style>
@@ -456,9 +518,9 @@
 
 <div class="wrap">
   <header>
-    <p class="eyebrow">YOY · 佑伊 · 屏幕预览（田字格布局）</p>
-    <h1>总览页改成按工具数量切格子</h1>
-    <p class="sub">1 个工具在跑就整屏都是它，2 个左右对切，3 个按田字格 2×2 分布（第 4 格留空），4 个（Claude / Codex / Gemini / Grok 全在跑）正好填满田字格。格子越大，机器人图标、字号、上下文条分辨率都跟着放大，不是简单缩放。下方"总览工具数"按钮可以切四种情况看效果。</p>
+    <p class="eyebrow">YOY · 佑伊 · 屏幕预览（动态字体表情）</p>
+    <h1>每个 YOY 都会"活"起来</h1>
+    <p class="sub">表情换成像素字体的 YOY 字母脸：工作 <code>YOY/YoY</code> 轮播、空闲 <code>yoy</code> 打盹、快满 <code>Y0Y</code> 变红抖动（挂汗珠）、报错 <code>YxY</code> 闪烁，每个状态都有专属动画。总览页仍是田字格布局（1 整屏 / 2 对切 / 3 田字格留空格 / 4 满格），格子越大字号跟着放大。下方按钮可以切页面、工具数和表情状态看效果。</p>
   </header>
 
   <div class="cube">
@@ -472,7 +534,7 @@
         <div class="ov-grid c1" data-count="1">
           <div class="tile-card working" data-tool="claude" data-mood="work" style="--rc: var(--claude)">
             <span class="badge">×2</span>
-            <span class="face">•‿•</span>
+            <span class="face">YOY</span>
             <span class="t-name">CLAUDE</span>
             <span class="t-model">sonnet-5</span>
             <span class="ctxrow">
@@ -491,7 +553,7 @@
         <div class="ov-grid c2" data-count="2">
           <div class="tile-card working" data-tool="claude" data-mood="work" style="--rc: var(--claude)">
             <span class="badge">×2</span>
-            <span class="face">•‿•</span>
+            <span class="face">YOY</span>
             <span class="t-name">CLAUDE</span>
             <span class="t-model">sonnet-5</span>
             <span class="ctxrow">
@@ -507,7 +569,7 @@
           </div>
           <!-- Codex 上下文 85% ≥ 80%：即使空闲也按规则冒汗（daemon 推导的 mood=sweat） -->
           <div class="tile-card" data-tool="codex" data-mood="sweat" style="--rc: var(--codex)">
-            <span class="face">•⌓•</span>
+            <span class="face">Y0Y</span>
             <span class="t-name">CODEX</span>
             <span class="t-model">gpt-5.1-codex</span>
             <span class="ctxrow">
@@ -520,7 +582,7 @@
         <div class="ov-grid c3" data-count="3" hidden>
           <div class="tile-card working" data-tool="claude" data-mood="work" style="--rc: var(--claude)">
             <span class="badge">×2</span>
-            <span class="face">•‿•</span>
+            <span class="face">YOY</span>
             <span class="t-name">CLAUDE</span>
             <span class="t-model">sonnet-5</span>
             <span class="ctxrow">
@@ -536,7 +598,7 @@
           </div>
           <!-- Codex 上下文 85% ≥ 80%：即使空闲也按规则冒汗（daemon 推导的 mood=sweat） -->
           <div class="tile-card" data-tool="codex" data-mood="sweat" style="--rc: var(--codex)">
-            <span class="face">•⌓•</span>
+            <span class="face">Y0Y</span>
             <span class="t-name">CODEX</span>
             <span class="t-model">gpt-5.1-codex</span>
             <span class="ctxrow">
@@ -545,7 +607,7 @@
             </span>
           </div>
           <div class="tile-card" data-tool="grok" data-mood="sleep" style="--rc: var(--grok)">
-            <span class="face">-_-</span>
+            <span class="face">yoy</span>
             <span class="t-name">GROK</span>
             <span class="t-model">grok-4-fast</span>
             <span class="ctxrow">
@@ -560,7 +622,7 @@
         <div class="ov-grid c3" data-count="4" hidden>
           <div class="tile-card working" data-tool="claude" data-mood="work" style="--rc: var(--claude)">
             <span class="badge">×2</span>
-            <span class="face">•‿•</span>
+            <span class="face">YOY</span>
             <span class="t-name">CLAUDE</span>
             <span class="t-model">sonnet-5</span>
             <span class="ctxrow">
@@ -576,7 +638,7 @@
           </div>
           <!-- Codex 上下文 85% ≥ 80%：即使空闲也按规则冒汗（daemon 推导的 mood=sweat） -->
           <div class="tile-card" data-tool="codex" data-mood="sweat" style="--rc: var(--codex)">
-            <span class="face">•⌓•</span>
+            <span class="face">Y0Y</span>
             <span class="t-name">CODEX</span>
             <span class="t-model">gpt-5.1-codex</span>
             <span class="ctxrow">
@@ -585,7 +647,7 @@
             </span>
           </div>
           <div class="tile-card" data-tool="grok" data-mood="sleep" style="--rc: var(--grok)">
-            <span class="face">-_-</span>
+            <span class="face">yoy</span>
             <span class="t-name">GROK</span>
             <span class="t-model">grok-4-fast</span>
             <span class="ctxrow">
@@ -594,7 +656,7 @@
             </span>
           </div>
           <div class="tile-card" data-tool="gemini" data-mood="sleep" style="--rc: var(--gemini)">
-            <span class="face">-_-</span>
+            <span class="face">yoy</span>
             <span class="t-name">GEMINI</span>
             <span class="t-model">gemini-3-pro</span>
             <span class="ctxrow">
@@ -642,9 +704,9 @@
 
       <!-- 对话字幕页（A6）：语音对话进行中凌驾于常规页面，静默 10 秒自动退出。
            佑伊表情三态：聆听/思考/回答；字幕由 daemon 的 /chat 入口打点推送 -->
-      <div class="page chat-page" data-page="chat" hidden>
+      <div class="page chat-page" data-page="chat" data-chat-state="speaking" hidden>
         <div class="chat-head">
-          <span class="chat-face" id="chatFace">◕‿◕</span>
+          <span class="chat-face" id="chatFace">YOY</span>
           <span class="chat-title">
             <span class="chat-name">佑伊</span>
             <span class="chat-state" id="chatState">回答中</span>
@@ -677,7 +739,7 @@
       <!-- 开机动画（A11）：覆盖层，页面加载时自动播一遍，可用下方按钮重播 -->
       <div class="boot" id="bootOverlay" aria-hidden="true">
         <div class="boot-logo">YOY</div>
-        <div class="boot-face" id="bootFace">[-_-]</div>
+        <div class="boot-face" id="bootFace">yoy</div>
         <div class="boot-msg" id="bootMsg"></div>
       </div>
     </div>
@@ -754,9 +816,11 @@
     设计参考：Tidbyt（retro pixel display，tidbyt.com）／ Divoom Pixoo（像素艺术屏，divoom.com）。
     总览页的田字格切法：格子数随「正在运行的工具数」变化（1 整屏 / 2 对切 / 3 田字格留空格 /
     4 满格），不是固定网格缩放。该布局已确认为真机固件的显示基准（见 docs/开发计划.md 阶段三）；
-    <code>sim_cube.py</code> 是终端字符版，以每工具一行近似。机器人表情每 550ms 轮播一帧，
-    对应 daemon 每秒推送一帧的动画节拍。表情四档（A8）：工作轮播 / 空闲闭眼 /
-    上下文 ≥80% 冒汗（挂汗珠）/ 报错皱眉（红色，POST <code>/event</code> 打点后保持 30 秒），
+    <code>sim_cube.py</code> 是终端字符版，以每工具一行近似。表情是像素字体
+    <code>Press Start 2P</code> 写的 YOY 字母脸，每 550ms 轮播一帧，
+    对应 daemon 每秒推送一帧的动画节拍。表情四档（A8）：工作 YOY/YoY 轮播（呼吸）/
+    空闲 yoy 打盹 / 上下文 ≥80% 冒汗 Y0Y 变红抖动（挂汗珠）/ 报错 YxY
+    闪烁（红色，POST <code>/event</code> 打点后保持 30 秒），
     优先级 报错 &gt; 冒汗 &gt; 工作 &gt; 睡眠。对话字幕页（A6）：任何脚本 POST
     <code>/chat</code> 即切入，滚动显示最近对话，静默 10 秒自动退回；佑伊表情
     聆听/思考/回答三态。夜间模式（A7）：daemon 每帧推 <code>brightness</code>，
@@ -817,10 +881,10 @@
   // sleep 空闲闭眼。sleep 只有一帧，天然定格，等价于旧版「idle 不推帧」。
   // 文字表情 550ms 换一帧才不闪烁（真实位图精灵可以更快）。
   var MOOD_FRAMES = {
-    work:  ['•‿•', '•▿•', '•‿•', '◕‿◕'],
-    sweat: ['•⌓•', '˙⌓˙'],
-    error: ['>_<', '>_<', '×_×'],
-    sleep: ['-_-']
+    work:  ['YOY', 'YoY', 'YOY', 'YoY'],
+    sweat: ['Y0Y', 'Y0Y'],
+    error: ['YxY', 'YxY', 'YxY'],
+    sleep: ['yoy']
   };
 
   function moodOf(faceEl) {
@@ -890,18 +954,21 @@
 
   // ---- A6 对话字幕页：佑伊三态表情（与 sim_cube.py 的 CHAT_FACES 一一对应）----
   var CHAT_FRAMES = {
-    listening: ['•_•', '•‿•'],
-    thinking:  ['•~•', '•-•'],
-    speaking:  ['◕‿◕', '•▿•']
+    listening: ['Y·Y', 'Y·Y'],
+    thinking:  ['Y~Y', 'Y~Y'],
+    speaking:  ['YOY', 'YoY']
   };
   var CHAT_LABELS = { listening: '聆听中…', thinking: '思考中…', speaking: '回答中' };
   var chatState = 'speaking';
   var chatFace = document.getElementById('chatFace');
   var chatStateLabel = document.getElementById('chatState');
+  var chatPage = document.querySelector('.chat-page');
 
   function tickChatFace(idx) {
     var frames = CHAT_FRAMES[chatState];
     chatFace.textContent = frames[idx % frames.length];
+    // data-chat-state 同步给 CSS，选中对应的状态动画（聆听/思考/回答）
+    chatPage.setAttribute('data-chat-state', chatState);
   }
 
   document.querySelectorAll('[data-chat-state-btn]').forEach(function (b) {
@@ -924,8 +991,8 @@
   }
 
   // ---- A11 开机动画：与 sim_cube.py 的 boot_frames 同一套帧
-  //（logo 亮起 → 机器人睁眼 → 打招呼），节日日期问候语换彩蛋版 ----
-  var BOOT_SEQ = ['[-_-]', '[•_•]', '[◕‿◕]'];
+  //（logo 亮起 → yoy 睡醒变 YOY → 打招呼），节日日期问候语换彩蛋版 ----
+  var BOOT_SEQ = ['yoy', 'YOY', 'YoY'];
   var bootOverlay = document.getElementById('bootOverlay');
   var bootFace = document.getElementById('bootFace');
   var bootMsg = document.getElementById('bootMsg');

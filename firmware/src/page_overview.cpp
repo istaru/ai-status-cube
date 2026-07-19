@@ -162,9 +162,12 @@ static void ovUpdateTile(TileW &tw, const ToolFrame &tool, const OvTier *tp) {
   uint16_t brand = brandColor(id.c_str());
 
   if (working) {
-    lv_obj_set_style_bg_color(tw.card, lv_color_mix(lv565(brand), lv565(SCREEN_BG), 51), LV_PART_MAIN);
-    lv_obj_set_style_bg_grad_color(tw.card, lv565(SCREEN_BG), LV_PART_MAIN);
-    lv_obj_set_style_bg_grad_dir(tw.card, LV_GRAD_DIR_VER, LV_PART_MAIN);
+    // 纯色背景（品牌色 ~45% 混入底色），不用预览页早期的渐变：RGB565 画大面积
+    // 暗色渐变只有约 30 个中间色，物理屏上必现横向色带；抖动只能把色带换成
+    // 棋盘格（有序）或颗粒（误差扩散）纹理，三种都可见（2026-07-18 像素转储
+    // 确认渲染无误后与用户确认的取舍）。预览页已同步改为纯色。
+    lv_obj_set_style_bg_grad_dir(tw.card, LV_GRAD_DIR_NONE, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(tw.card, lv_color_mix(lv565(brand), lv565(SCREEN_BG), 115), LV_PART_MAIN);
     lv_obj_set_style_border_width(tw.card, tp == &OV3 ? 1 : 2, LV_PART_MAIN);
     lv_obj_set_style_border_color(tw.card, lv565(brand), LV_PART_MAIN);
     lv_obj_set_style_border_opa(tw.card, LV_OPA_70, LV_PART_MAIN);

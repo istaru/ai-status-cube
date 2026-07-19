@@ -21,9 +21,9 @@ class FrameData:
     now: float = 0.0
     dt: datetime.datetime = None
     tools: list = None
-    weather = None
-    system = None
-    chat = None
+    weather: dict = None
+    system: dict = None
+    chat: dict = None
 
 
 def brightness_for(hour: int) -> int:

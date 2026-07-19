@@ -6,7 +6,7 @@ import datetime
 import unittest
 
 from aicube_daemon import config
-from aicube_daemon.frame import FrameBuilder, brightness_for, pick_page
+from aicube_daemon.frame import FrameBuilder, FrameData, brightness_for, pick_page
 from aicube_daemon.models import ToolStatus
 
 NOON = datetime.datetime(2026, 7, 15, 12, 0)    # 周三白天
@@ -123,6 +123,15 @@ class TestTick(unittest.TestCase):
         frame = FrameBuilder(now=0).tick(0, NIGHT, [], None, None, None)
         self.assertEqual(frame["brightness"], config.BRIGHTNESS_NIGHT)
         self.assertEqual(frame["page"], "saver")
+
+    def test_FrameData关键字构造_与main保持一致(self):
+        # main.py 用 FrameData(weather=..., system=..., chat=...) 这条路径组帧；
+        # 之前 weather/system/chat 漏写类型注解导致 dataclass 不把它们收进
+        # __init__，main.py 一启动就 TypeError 崩溃循环。这里锁死这条真实路径。
+        data = FrameData(now=0, dt=NOON, tools=[_tool()],
+                          weather={"city": "上海"}, system=_system(), chat=None)
+        frame = FrameBuilder(now=0)(data)
+        self.assertEqual(frame["weather"], {"city": "上海"})
 
 
 if __name__ == "__main__":

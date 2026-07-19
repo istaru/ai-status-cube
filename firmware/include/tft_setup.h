@@ -15,6 +15,9 @@
 #define ST7789_DRIVER
 #define TFT_WIDTH  240
 #define TFT_HEIGHT 320
+// 实物面板走线是 BGR（不是 TFT_eSPI 对 ST7789 的默认 RGB），不加这行会红蓝通道
+// 对调——品牌橙变蓝、青绿变黄绿（2026-07-18 实拍复现，见 firmware/README.md）。
+#define TFT_RGB_ORDER TFT_BGR
 
 #define TFT_MOSI 11   // 屏 SDA
 #define TFT_SCLK 12   // 屏 SCL

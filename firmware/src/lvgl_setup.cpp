@@ -117,7 +117,11 @@ static void lvFlush(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *px) {
 void lvglInit() {
   lv_init();
 
-  uint32_t bufPixels = tft.width() * 40;
+  // 曾用 40 行分块缓冲（12.5% 屏）省内存，但总览页卡片的渐变背景一旦被切成
+  // 多个缓冲块，每块会各自重新算一遍渐变，叠出重复的横向色阶条纹（2026-07-18
+  // 实拍复现）。PSRAM 富余（约 8MB），改成整屏一块缓冲，渐变一次画完，
+  // 彻底避免跨缓冲块的问题。
+  uint32_t bufPixels = tft.width() * tft.height();
   size_t   bufBytes  = bufPixels * sizeof(lv_color_t);
   static lv_disp_draw_buf_t lvDrawBuf;
   static lv_disp_drv_t      lvDispDrv;

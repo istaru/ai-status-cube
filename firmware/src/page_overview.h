@@ -1,9 +1,9 @@
 #pragma once
 #include <lvgl.h>
-#include <ArduinoJson.h>
+#include "state_frame_types.h"
 
 lv_obj_t *overviewCreate(lv_obj_t *parent);
-void overviewUpdate(JsonArrayConst tools, const char *footDate, const char *footTime);
+void overviewUpdate(const OverviewFrame &frame);
 
 #ifndef OVERVIEW_DEMO
 #define OVERVIEW_DEMO 0

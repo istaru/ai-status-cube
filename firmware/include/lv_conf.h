@@ -30,7 +30,10 @@
   这里不用 LVGL 自己再 swap 一次（避免重复交换/性能浪费）*/
 #define LV_COLOR_16_SWAP 0
 
-#define LV_COLOR_SCREEN_TRANSP 0
+// 总览页"工作中"卡片同时用了渐变背景 + 边框透明度，LVGL 渲染这个组合需要建
+// 离屏合成层；这个开关关着会导致建层失败（[DEBUG] 2026-07-18 实拍复现：
+// 品牌色渲染不出来，两个不同品牌的格子都显示成同一种默认蓝，还带横向条纹）。
+#define LV_COLOR_SCREEN_TRANSP 1
 #define LV_COLOR_MIX_ROUND_OFS 0
 #define LV_COLOR_CHROMA_KEY lv_color_hex(0x00ff00)
 
@@ -81,6 +84,9 @@
     #define LV_CIRCLE_CACHE_SIZE 4
 #endif
 
+// 离屏合成层缓冲（开机动画整屏透明度渐入渐出用到）。层内容都是纯色+文字，
+// 24KB 分块渲染没有可见影响；曾为排查渐变方格纹理临时调到 160KB，渐变取消后
+// 恢复默认。
 #define LV_LAYER_SIMPLE_BUF_SIZE          (24 * 1024)
 #define LV_LAYER_SIMPLE_FALLBACK_BUF_SIZE (3 * 1024)
 
@@ -88,9 +94,14 @@
 #define LV_GRADIENT_MAX_STOPS 2
 #define LV_GRAD_CACHE_DEF_SIZE 0
 
+// 渐变纹理三轮实测（2026-07-18，像素转储确认渲染缓冲区本身是干净的平滑渐变，
+// 剩下的都是 RGB565 色深不足在物理屏上的表现）：不抖动=横向色带；有序抖动=
+// 棋盘格；误差扩散=颗粒。三种都肉眼可见，最终决定 UI 干脆不用大面积渐变
+//（总览页卡片已改纯色），抖动随之关闭。若未来重新引入渐变，误差扩散
+//（ERROR_DIFFUSION 1）是三者里最不显眼的。
 #define LV_DITHER_GRADIENT 0
 #if LV_DITHER_GRADIENT
-    #define LV_DITHER_ERROR_DIFFUSION 0
+    #define LV_DITHER_ERROR_DIFFUSION 1
 #endif
 
 #define LV_DISP_ROT_MAX_BUF (10*1024)

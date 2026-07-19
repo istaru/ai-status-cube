@@ -23,6 +23,11 @@ constexpr int kScanMaxNetworks = 15;
 std::atomic<bool> requested{false};
 std::atomic<bool> active{false};
 
+// 配网超时 → 软重启后允许用一次写死凭据。RTC_NOINIT 内存软重启不清零、
+// 断电上电后是随机值（≠魔数），天然保证「配网永远优先」。
+constexpr uint32_t kFallbackMagic = 0xA1CBFA11;
+RTC_NOINIT_ATTR uint32_t fallbackFlag;
+
 String jsonEscape(const String &in) {
   String out;
   out.reserve(in.length() + 4);
@@ -97,6 +102,12 @@ void provisioningRequest() { requested = true; }
 
 bool provisioningRequested() { return requested; }
 
+bool provisioningFallbackToHardcoded() {
+  if (fallbackFlag != kFallbackMagic) return false;
+  fallbackFlag = 0;
+  return true;
+}
+
 bool provisioningActive() { return active; }
 
 void provisioningRun() {
@@ -157,7 +168,8 @@ void provisioningRun() {
     uint32_t nowMs = millis();
     if (savedAt != 0 && nowMs - savedAt >= kRestartAfterSaveMs) ESP.restart();
     if (savedAt == 0 && nowMs - enteredAt >= kIdleRestartMs) {
-      Serial.println("[配网] 5 分钟无人配网，重启回正常模式重试");
+      Serial.println("[配网] 5 分钟无人配网，重启并允许本次退回写死凭据");
+      fallbackFlag = kFallbackMagic;
       ESP.restart();
     }
     delay(2);

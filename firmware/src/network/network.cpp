@@ -59,21 +59,26 @@ void networkTask(void *) {
   line.reserve(LatestFrameBuffer::Capacity);
   bool frameOverflow = false;
 
-  // 凭据：AP 配网（E1）存的 NVS 优先，没有则退回 secrets.h 的硬编码
+  // 凭据优先级（E1）：① 手动配网存的 NVS；② 配网超时后的一次性兜底才用
+  // secrets.h 写死凭据；③ 两者都没有 → 直接进配网模式
   String wifiSsid, wifiPass;
   if (provisioningLoadCredentials(wifiSsid, wifiPass)) {
     Serial.println("[connection] 使用配网保存的 WiFi 凭据");
-  } else {
+  } else if (provisioningFallbackToHardcoded()) {
     wifiSsid = WIFI_SSID;
     wifiPass = WIFI_PASS;
+    Serial.println("[connection] 配网超时兜底：本次使用写死的 WiFi 凭据");
+  } else {
+    Serial.println("[connection] 无配网凭据，进入配网模式");
+    provisioningRequest();
   }
 
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
 
   while (true) {
-    // 配网门户运行期间让出 WiFi 控制权，不做任何 STA 重连
-    if (provisioningActive()) {
+    // 配网门户运行期间（或等待进入配网、无凭据可连时）让出 WiFi 控制权
+    if (provisioningActive() || wifiSsid.length() == 0) {
       vTaskDelay(pdMS_TO_TICKS(500));
       continue;
     }

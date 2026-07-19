@@ -14,8 +14,11 @@
 涉及的具体对应关系：
 - 页面布局/字段/配色改了 → `sim_cube_preview.html` 里对应页面的 HTML/CSS 也要改
 - 屏幕尺寸、分辨率相关的改动 → `sim_cube_preview.html` 的 `.cube` / `.screen` 尺寸
-  也要同步换算（当前基准：2.0 寸 ST7789，320×240，见 `docs/adr/0004-voice-first-esp32s3.md`）
+  也要同步换算（当前基准：2.0 寸 ST7789，320×240，见 `docs/adr/0004-语音优先-esp32s3.md`）
 - 固件 `firmware/src/page_*.cpp` 的渲染逻辑也应同步更新，与预览保持视觉一致
+- 配网网页（E1）的唯一事实来源是 `docs/配网页面预览.html`（浏览器直接预览），
+  编译时由 `firmware/tools/gen_portal_page.py` 自动生成 `firmware/src/portal_page.h`
+  （已 gitignore），**不要手改生成文件**；改配网页只改 docs 那份即可
 
 ## Git 约定
 
@@ -28,12 +31,12 @@
 
 ### 议题跟踪器
 
-本仓库的议题与规格以本地 Markdown 存放在 `.scratch/` 下。见 `docs/agents/issue-tracker.md`。
+本仓库的议题与规格以本地 Markdown 存放在 `.scratch/` 下。见 `docs/agents/议题跟踪器.md`。
 
 ### 分流标签
 
-五个规范分流角色使用默认同名标签。见 `docs/agents/triage-labels.md`。
+五个规范分流角色使用默认同名标签。见 `docs/agents/分流标签.md`。
 
 ### 领域文档
 
-单上下文布局：根目录 `CONTEXT.md` + `docs/adr/`。见 `docs/agents/domain.md`。
+单上下文布局：根目录 `CONTEXT.md` + `docs/adr/`。见 `docs/agents/领域文档.md`。

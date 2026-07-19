@@ -28,6 +28,9 @@
     --good: #33e07a;
     --amber: #ffb454;
     --chat: #7fd4ff;
+    /* usage 条固定用这个蓝色，不跟品牌色走——usage 只会出现在 Claude 卡片
+       （橙色）里，蓝色和橙色对比明显，一眼就能分清"这条是额度不是上下文" */
+    --usage: #7fa8ff;
 
     --font-sans: "Segoe UI", ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
     --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Consolas, "SFMono-Regular", Menlo, monospace;
@@ -187,8 +190,11 @@
     padding: 10px;
     overflow: hidden;
   }
+  /* 工作中卡片背景用纯色（品牌色 45% 混入底色），不用渐变——真机是 RGB565
+     16 位色，大面积暗色渐变必现色带/抖动纹理（2026-07-18 实测三种抖动方案
+     后定的取舍），预览与真机保持一致 */
   .tile-card.working {
-    background: radial-gradient(120% 140% at 50% 20%, color-mix(in srgb, var(--rc) 20%, #050608), #050608 75%);
+    background: color-mix(in srgb, var(--rc) 45%, #050608);
     box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rc) 70%, transparent);
   }
   .tile-card.empty {
@@ -233,6 +239,15 @@
   .ctxrow .pct { font-weight: 700; color: #8891a1; }
   .ctxrow .pct.hot { color: var(--danger); text-shadow: 0 0 6px var(--danger); }
 
+  /* ---- usage 条：只有 Claude 卡片有（数据来自 rate_limits.five_hour，其它
+     工具没有额度接口），挂在 ctxrow 正下方，复用同一套 led-bar 组件，
+     颜色固定用 --usage 蓝，不用 --rc 品牌色，避免跟上面的上下文条撞色分不清 ---- */
+  .usagerow { display: flex; align-items: center; gap: 6px; }
+  .usagerow .u-label { font-weight: 700; letter-spacing: .04em; color: #545b6b; }
+  .working .usagerow .u-label { color: #7d8594; }
+  .usagerow .pct { font-weight: 700; color: #8891a1; }
+  .usagerow .pct.hot { color: var(--danger); text-shadow: 0 0 6px var(--danger); }
+
   .badge {
     position: absolute; top: 6px; right: 7px; font-weight: 700; color: #545b6b;
     letter-spacing: .02em;
@@ -245,6 +260,9 @@
   .c1 .ctxrow .led-bar i { width: 6px; height: 13px; }
   .c1 .ctxrow .pct { font-size: 14px; }
   .c1 .badge { font-size: 12px; }
+  .c1 .usagerow .u-label { font-size: 10px; }
+  .c1 .usagerow .led-bar i { width: 6px; height: 13px; }
+  .c1 .usagerow .pct { font-size: 14px; }
 
   .c2 .face { width: 36px; height: 36px; font-size: 13px; }
   .c2 .t-name { font-size: 14px; }
@@ -252,6 +270,9 @@
   .c2 .ctxrow .led-bar i { width: 4.5px; height: 10px; }
   .c2 .ctxrow .pct { font-size: 11.5px; }
   .c2 .badge { font-size: 10.5px; }
+  .c2 .usagerow .u-label { font-size: 8.5px; }
+  .c2 .usagerow .led-bar i { width: 4.5px; height: 10px; }
+  .c2 .usagerow .pct { font-size: 11.5px; }
 
   .c3 .face { width: 25px; height: 25px; font-size: 10px; }
   .c3 .t-name { font-size: 11px; }
@@ -261,6 +282,10 @@
   .c3 .badge { font-size: 9px; top: 4px; right: 5px; }
   .c3 .tile-card { padding: 6px; gap: 3px; }
   .c3 .tile-card.working { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--rc) 70%, transparent); }
+  .c3 .usagerow { gap: 4px; }
+  .c3 .usagerow .u-label { font-size: 7px; }
+  .c3 .usagerow .led-bar i { width: 3.5px; height: 7px; }
+  .c3 .usagerow .pct { font-size: 9.5px; }
 
   .ov-foot {
     position: absolute; left: 50%; bottom: 5px; transform: translateX(-50%);
@@ -346,6 +371,19 @@
   }
   .boot-msg { font-size: 12px; color: #cfd8e6; letter-spacing: .06em; min-height: 1.2em; }
   @keyframes boot-in { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  /* ---- 配网页（E1）：真机复用 PG_WAIT 等待页骨架（AI CUBE 琥珀 logo +
+     中文提示 + 等宽信息行），连不上 WiFi 3 次或长按按钮触发，此时摆件
+     开着热点 AICUBE-SETUP，手机连上后弹出 docs/配网页面预览.html ---- */
+  .provision-page { align-items: center; justify-content: center; gap: 12px; text-align: center; }
+  .pv-logo {
+    font-size: 28px; font-weight: 700; letter-spacing: .18em; color: var(--amber);
+    text-shadow: 0 0 10px color-mix(in srgb, var(--amber) 70%, transparent),
+                 0 0 24px color-mix(in srgb, var(--amber) 40%, transparent);
+  }
+  .pv-why { font-size: 13px; letter-spacing: .06em; color: #8891a1; }
+  .pv-info { font-size: 11px; letter-spacing: .04em; color: #aeb6c4; }
+  .pv-info .dots { display: inline-block; width: 3ch; text-align: left; color: var(--amber); }
 
   /* ---- 时钟页：琥珀色 LED 数码钟质感 ---- */
   .clock-page { align-items: center; justify-content: center; gap: 4px; text-align: center; }
@@ -441,6 +479,12 @@
               <span class="led-bar" style="--rc: var(--claude)"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i></span>
               <span class="pct">62%</span>
             </span>
+            <!-- usage 条：只有 Claude 有，数据来自 rate_limits.five_hour.used_percentage -->
+            <span class="usagerow">
+              <span class="u-label">U5H</span>
+              <span class="led-bar" style="--rc: var(--usage)"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+              <span class="pct">42%</span>
+            </span>
           </div>
         </div>
 
@@ -453,6 +497,12 @@
             <span class="ctxrow">
               <span class="led-bar" style="--rc: var(--claude)"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span>
               <span class="pct">62%</span>
+            </span>
+            <!-- usage 条：只有 Claude 有，数据来自 rate_limits.five_hour.used_percentage -->
+            <span class="usagerow">
+              <span class="u-label">U5H</span>
+              <span class="led-bar" style="--rc: var(--usage)"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></span>
+              <span class="pct">42%</span>
             </span>
           </div>
           <!-- Codex 上下文 85% ≥ 80%：即使空闲也按规则冒汗（daemon 推导的 mood=sweat） -->
@@ -476,6 +526,12 @@
             <span class="ctxrow">
               <span class="led-bar" style="--rc: var(--claude)"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>
               <span class="pct">62%</span>
+            </span>
+            <!-- usage 条：只有 Claude 有，数据来自 rate_limits.five_hour.used_percentage -->
+            <span class="usagerow">
+              <span class="u-label">U5H</span>
+              <span class="led-bar" style="--rc: var(--usage)"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span>
+              <span class="pct">42%</span>
             </span>
           </div>
           <!-- Codex 上下文 85% ≥ 80%：即使空闲也按规则冒汗（daemon 推导的 mood=sweat） -->
@@ -510,6 +566,12 @@
             <span class="ctxrow">
               <span class="led-bar" style="--rc: var(--claude)"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>
               <span class="pct">62%</span>
+            </span>
+            <!-- usage 条：只有 Claude 有，数据来自 rate_limits.five_hour.used_percentage -->
+            <span class="usagerow">
+              <span class="u-label">U5H</span>
+              <span class="led-bar" style="--rc: var(--usage)"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span>
+              <span class="pct">42%</span>
             </span>
           </div>
           <!-- Codex 上下文 85% ≥ 80%：即使空闲也按规则冒汗（daemon 推导的 mood=sweat） -->
@@ -597,6 +659,14 @@
         <div class="foot-time">07-13 MON · 14:32</div>
       </div>
 
+      <!-- 配网页（E1）：真机复用 PG_WAIT 等待页，WiFi 连不上 3 次或长按按钮进入；
+           手机连热点 AICUBE-SETUP 后弹出的网页见 docs/配网页面预览.html -->
+      <div class="page provision-page" data-page="provision" hidden>
+        <div class="pv-logo">AI CUBE</div>
+        <div class="pv-why">配网模式 · 手机连热点</div>
+        <div class="pv-info">AICUBE-SETUP &gt; 192.168.4.1 <span class="dots" id="pvDots">.</span></div>
+      </div>
+
       <!-- 屏保页（A10）：夜间空闲时 daemon 推 page:"saver"，通常与夜间背光 25% 同时出现 -->
       <div class="page saver-page" data-page="saver" hidden>
         <div class="saver-stars"><span>✦</span><span>·</span><span>✧</span></div>
@@ -622,6 +692,7 @@
         <button data-page-btn="system">系统页</button>
         <button data-page-btn="chat">对话页</button>
         <button data-page-btn="saver">屏保页</button>
+        <button data-page-btn="provision">配网页</button>
       </div>
     </div>
     <div class="group">
@@ -682,7 +753,7 @@
   <footer>
     设计参考：Tidbyt（retro pixel display，tidbyt.com）／ Divoom Pixoo（像素艺术屏，divoom.com）。
     总览页的田字格切法：格子数随「正在运行的工具数」变化（1 整屏 / 2 对切 / 3 田字格留空格 /
-    4 满格），不是固定网格缩放。该布局已确认为真机固件的显示基准（见 docs/PLAN.md 阶段三）；
+    4 满格），不是固定网格缩放。该布局已确认为真机固件的显示基准（见 docs/开发计划.md 阶段三）；
     <code>sim_cube.py</code> 是终端字符版，以每工具一行近似。机器人表情每 550ms 轮播一帧，
     对应 daemon 每秒推送一帧的动画节拍。表情四档（A8）：工作轮播 / 空闲闭眼 /
     上下文 ≥80% 冒汗（挂汗珠）/ 报错皱眉（红色，POST <code>/event</code> 打点后保持 30 秒），
@@ -692,7 +763,9 @@
     23:00~7:00 降到 25%，真机映射 BLK 引脚 PWM，这里以整屏变暗近似。
     屏保页（A10）：夜间 + 全部空闲时替代时钟/系统轮换，呼吸动画 + 小字时间，
     配合夜间背光看效果最准。开机动画（A11）：上电本地播放，不依赖 daemon；
-    元旦 / 1024 / 圣诞当天问候语换彩蛋版。
+    元旦 / 1024 / 圣诞当天问候语换彩蛋版。配网页（E1）：WiFi 连不上 3 次或
+    长按按钮进入，摆件开热点 <code>AICUBE-SETUP</code>，手机连上后自动弹出
+    配网网页（见 <code>docs/配网页面预览.html</code>）。
   </footer>
 </div>
 
@@ -879,6 +952,15 @@
     });
   });
   if (!reduceMotion) { playBoot(false); }  // 打开页面自动播一遍，模拟上电
+
+  // ---- 配网页（E1）：省略号动画对应真机 waitingUpdate 的 500ms 打点节拍 ----
+  var pvDots = document.getElementById('pvDots');
+  if (!reduceMotion) {
+    setInterval(function () {
+      var n = Math.floor(Date.now() / 500) % 4;
+      pvDots.textContent = '...'.slice(0, n);
+    }, 500);
+  }
 
   // ---- A7 夜间模式：真机是 BLK PWM 降背光，这里用 brightness 滤镜近似 ----
   var screen = document.getElementById('screen');

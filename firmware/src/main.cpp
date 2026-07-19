@@ -13,6 +13,7 @@
 #include "temporary_browsing.h"
 #include "state_frame_consumer.h"
 #include "state_frame_render_adapter.h"
+#include "wifi_provisioning.h"
 
 #define ANY_DEMO (LEDBAR_DEMO || FACE_DEMO || OVERVIEW_DEMO || CHAT_DEMO || \
                   SYSTEM_DEMO || CNFONT_DEMO || CLOCK_DEMO || SAVER_DEMO || OVERLAYS_DEMO)
@@ -30,7 +31,8 @@ static void handleButtonEvent(ButtonEvent event) {
       Serial.println("[button] 已识别双击；静音功能待实现");
       break;
     case ButtonEvent::ReconfigureRequested:
-      Serial.println("[button] 已识别长按；重新配网功能待实现");
+      Serial.println("[button] 已识别长按，进入重新配网");
+      provisioningRequest();
       break;
     case ButtonEvent::None:
       break;
@@ -46,6 +48,13 @@ void setup() {
   Serial.flush();
   pinMode(PIN_BUTTON, INPUT_PULLUP);
 
+  // 上电时按住按钮 ≥1 秒 → 强制进入配网（换 WiFi 的手动入口，E1）
+  bool forcePortal = digitalRead(PIN_BUTTON) == LOW;
+  for (int i = 0; forcePortal && i < 20; i++) {
+    delay(50);
+    forcePortal = digitalRead(PIN_BUTTON) == LOW;
+  }
+
   tft.init();
   tft.setRotation(1);
   backlightInit();
@@ -53,6 +62,7 @@ void setup() {
   lvglInit();
 #if !ANY_DEMO
   buildUi(lv_scr_act());
+  if (forcePortal) provisioningRun();  // 不返回，配网完自动重启
 #endif
   playBoot();
 
@@ -60,6 +70,10 @@ void setup() {
 }
 
 void loop() {
+#if !ANY_DEMO
+  // 配网请求（网络任务连不上 3 次 / 长按按钮）：在持有 LVGL 的这里进入门户
+  if (provisioningRequested()) provisioningRun();  // 不返回，配网完自动重启
+#endif
   uint32_t nowMs = millis();
   String rawFrame;
   ConnectionPhase connection = connectionPoll(nowMs, rawFrame);

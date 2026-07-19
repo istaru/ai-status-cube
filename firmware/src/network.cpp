@@ -5,12 +5,15 @@
 
 #include "latest_frame_buffer.h"
 #include "secrets.h"
+#include "wifi_provisioning.h"
 
 namespace {
 constexpr uint16_t kUdpBeaconPort = 8464;
 constexpr char kUdpBeaconMagic[] = "AICUBE1";
 constexpr uint16_t kDefaultTcpPort = 8462;
 constexpr uint32_t kWifiAttemptTimeoutMs = 15000;
+// 连续超时这么多次仍连不上 WiFi → 请求进入 AP 配网（E1）
+constexpr uint8_t kWifiFailuresBeforePortal = 3;
 
 WiFiUDP udp;
 WiFiClient tcp;
@@ -51,14 +54,29 @@ void networkTask(void *) {
   bool wifiAttempting = false;
   bool udpStarted = false;
   uint32_t wifiStartedAt = 0;
+  uint8_t wifiFailures = 0;
   String line;
   line.reserve(LatestFrameBuffer::Capacity);
   bool frameOverflow = false;
+
+  // 凭据：AP 配网（E1）存的 NVS 优先，没有则退回 secrets.h 的硬编码
+  String wifiSsid, wifiPass;
+  if (provisioningLoadCredentials(wifiSsid, wifiPass)) {
+    Serial.println("[connection] 使用配网保存的 WiFi 凭据");
+  } else {
+    wifiSsid = WIFI_SSID;
+    wifiPass = WIFI_PASS;
+  }
 
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
 
   while (true) {
+    // 配网门户运行期间让出 WiFi 控制权，不做任何 STA 重连
+    if (provisioningActive()) {
+      vTaskDelay(pdMS_TO_TICKS(500));
+      continue;
+    }
     uint32_t nowMs = millis();
     bool wifiConnected = WiFi.isConnected();
 
@@ -71,16 +89,23 @@ void networkTask(void *) {
       setTransport(TransportState::Offline, nowMs);
 
       if (!wifiAttempting && retryAllowed(nowMs)) {
-        Serial.printf("[connection] 连接 WiFi: %s\n", WIFI_SSID);
-        WiFi.begin(WIFI_SSID, WIFI_PASS);
+        Serial.printf("[connection] 连接 WiFi: %s\n", wifiSsid.c_str());
+        WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
         wifiAttempting = true;
         wifiStartedAt = nowMs;
       } else if (wifiAttempting && nowMs - wifiStartedAt >= kWifiAttemptTimeoutMs) {
         WiFi.disconnect();
         wifiAttempting = false;
         uint32_t delayMs = retryFailed(nowMs);
-        Serial.printf("[connection] WiFi 超时，%lu ms 后重试\n",
-                      static_cast<unsigned long>(delayMs));
+        wifiFailures++;
+        if (wifiFailures >= kWifiFailuresBeforePortal) {
+          Serial.println("[connection] WiFi 连续失败，请求进入配网模式");
+          provisioningRequest();
+          wifiFailures = 0;
+        } else {
+          Serial.printf("[connection] WiFi 超时，%lu ms 后重试\n",
+                        static_cast<unsigned long>(delayMs));
+        }
       }
       vTaskDelay(pdMS_TO_TICKS(20));
       continue;
@@ -88,6 +113,7 @@ void networkTask(void *) {
 
     if (wifiAttempting) {
       wifiAttempting = false;
+      wifiFailures = 0;
       Serial.printf("[connection] WiFi 已连接，IP=%s\n",
                     WiFi.localIP().toString().c_str());
     }

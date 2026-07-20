@@ -220,9 +220,16 @@
 /*中文字库（票05）：Noto Sans SC（OFL 可商用）经 lv_font_conv 生成，
   覆盖 GB2312 全字库 + ASCII + 标点，两档字号 12/14px（bpp=2）。源文件
   在 src/fonts/lv_font_noto_sc_12.c / _14.c，供时钟/系统/对话/横幅/开机等
-  中文页面（票06-10）真实显示中文，不再降级英文。*/
+  中文页面（票06-10）真实显示中文，不再降级英文。
+  像素字库（A8 表情）：Press Start 2P（OFL 可商用）同样经 lv_font_conv 生成，
+  只含 YOY 字母脸用到的 9 个字形（0OYoxy~·•），四档字号 8/12/16/20px，
+  与预览页 docs/sim_cube_preview.html 的 --font-pixel 同源同款。*/
 #define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(lv_font_noto_sc_12) \
-                               LV_FONT_DECLARE(lv_font_noto_sc_14)
+                               LV_FONT_DECLARE(lv_font_noto_sc_14) \
+                               LV_FONT_DECLARE(lv_font_press_start_8) \
+                               LV_FONT_DECLARE(lv_font_press_start_12) \
+                               LV_FONT_DECLARE(lv_font_press_start_16) \
+                               LV_FONT_DECLARE(lv_font_press_start_20)
 
 #define LV_FONT_DEFAULT &lv_font_montserrat_14
 

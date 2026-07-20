@@ -6,8 +6,6 @@
 #define BOOT_EGG 0
 #endif
 
-#include <esp_heap_caps.h>
-
 static void bootZoomCb(void *obj, int32_t v) {
   lv_obj_set_style_transform_zoom((lv_obj_t *)obj, v, LV_PART_MAIN);
 }
@@ -25,7 +23,8 @@ static void bootPump(uint32_t startMs, uint32_t untilMs) {
 void playBoot() {
   uint32_t t0 = millis();
 
-  lv_obj_t *ov = lv_obj_create(lv_scr_act());
+  // 挂在顶层且建得最晚，压在灯阱格栅/横幅之上（同预览页 .boot z7 最顶）
+  lv_obj_t *ov = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(ov);
   lv_obj_set_size(ov, LV_PCT(100), LV_PCT(100));
   lv_obj_clear_flag(ov, LV_OBJ_FLAG_SCROLLABLE);
@@ -89,9 +88,7 @@ void playBoot() {
   lv_anim_start(&fo);
   bootPump(t0, 2600);
 
-  lv_img_dsc_t *fdsc = lv_canvas_get_img(face);
-  void *fbuf = (fdsc && fdsc->data) ? (void *)fdsc->data : nullptr;
+  // 新版字母脸没有自持画布缓冲，删对象即可（槽位由 LV_EVENT_DELETE 自清）
   lv_obj_del(ov);
-  if (fbuf) heap_caps_free(fbuf);
   lv_timer_handler();
 }

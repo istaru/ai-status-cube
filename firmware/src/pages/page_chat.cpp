@@ -11,8 +11,11 @@ static const char *chatLabelFor(ChatState state) {
   if (state == ChatState::Thinking)  return "思考中…";
   return "回答中";
 }
+// 佑伊三态各有专属帧（Y·Y / Y~Y / YOY‥YoY），对应 face.cpp 的 listen/think/speak
 static const char *chatMoodFor(ChatState state) {
-  return state == ChatState::Thinking ? "sweat" : "work";
+  if (state == ChatState::Listening) return "listen";
+  if (state == ChatState::Thinking)  return "think";
+  return "speak";
 }
 
 static lv_obj_t *chatPage     = nullptr;

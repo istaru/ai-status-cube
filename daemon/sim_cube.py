@@ -21,8 +21,8 @@ BOX_W = 44  # 内容区可见列宽（终端列，中文按 2 列算），所有
             # 屏幕是 320×240（比旧的 240×240 方屏横向多 33%），模型名字段相应放宽
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
-# 每个 AI 一只自家品牌色的小机器人（终端字符近似版；真屏幕上是位图帧动画，
-# 规格见设计稿：摇摆+打字+眨眼+天线呼吸，空闲=闭眼睡眠变暗）：
+# 每个 AI 一张自家品牌色的 YOY 字母脸（真屏幕/预览页用像素字体 + 状态动画，
+# 空闲=小写 yoy 变暗打盹）：
 #   Claude=橙，Codex=绿，Grok=灰白，Gemini=蓝
 ROBOT_COLOR = {
     "claude": "\033[38;2;217;119;87m",
@@ -31,22 +31,24 @@ ROBOT_COLOR = {
     "gemini": "\033[38;2;108;158;255m",
 }
 # A8 表情系统：daemon 按状态推导 mood（报错皱眉 > 上下文快满冒汗 > 工作 > 睡眠），
-# 这里只按 mood 选表情帧（所有帧可见宽度都是 5 列，保证对齐）
+# 这里只按 mood 选表情帧。表情是"YOY 字母脸"（真屏幕/预览页用像素字体渲染，
+# 工作呼吸/睡眠打盹/冒汗抖动/报错闪烁的动效在真机和预览页做，终端只轮播帧）。
+# 所有帧可见宽度都是 3 列，保证对齐。
 ROBOT_FACES = {
-    "work":  ["[•‿•]", "[•▿•]", "[•‿•]", "[◕‿◕]"],  # 工作中：表情轮播≈摇摆打字
-    "sweat": ["[•⌓•]", "[˙⌓˙]"],                      # 上下文快满：冒汗喘气
-    "error": ["[>_<]", "[>_<]", "[×_×]"],             # 报错：皱眉，偶尔翻白眼
-    "sleep": ["[-_-]"],                               # 空闲：闭眼睡眠
+    "work":  ["YOY", "YoY", "YOY", "YoY"],  # 工作中：O 一张一合≈说话呼吸
+    "sweat": ["Y0Y", "Y0Y"],                # 上下文快满：O 憋成 0
+    "error": ["YxY", "YxY", "YxY"],         # 报错：x 眼
+    "sleep": ["yoy"],                       # 空闲：小写打盹
 }
 DIM_MARK = "\033[38;2;110;115;125m"
 ERR_MARK = "\033[38;2;255;77;94m"   # 报错表情用红色（同预览页 --danger）
 NAME = {"claude": "Claude", "codex": "Codex", "grok": "Grok", "gemini": "Gemini"}
 
-# 对话字幕页（A6）：佑伊机器人三态表情（真屏幕上是位图动画）
+# 对话字幕页（A6）：佑伊机器人三态表情（YOY 字母脸，真屏幕/预览页配状态动画）
 CHAT_FACES = {
-    "listening": (["[•_•]", "[•‿•]"], "聆听中…"),
-    "thinking":  (["[•~•]", "[•-•]"], "思考中…"),
-    "speaking":  (["[◕‿◕]", "[•▿•]"], "回答中"),
+    "listening": (["Y·Y", "Y·Y"], "聆听中…"),
+    "thinking":  (["Y~Y", "Y~Y"], "思考中…"),
+    "speaking":  (["YOY", "YoY"], "回答中"),
 }
 CHAT_MARK = "\033[38;2;127;212;255m"  # 佑伊=天蓝（同预览页 --chat）
 
@@ -62,7 +64,8 @@ _frame = 0  # 全局帧计数：daemon 每秒推一帧，动画随推送节拍�
 def mark(tool_id: str, mood: str) -> str:
     frames = ROBOT_FACES.get(mood) or ROBOT_FACES["sleep"]
     face = frames[_frame % len(frames)]
-    if mood == "error":
+    if mood in ("error", "sweat"):
+        # 新版设计：报错和冒汗都整脸变红（同预览页 --danger）
         color = ERR_MARK
     elif mood == "sleep":
         color = DIM_MARK
@@ -221,13 +224,13 @@ def render(state: dict) -> str:
 
 
 def boot_frames(today: "datetime.date" = None) -> list:
-    """开机动画（A11）：logo 亮起 → 机器人睁眼 → 打招呼；节日换彩蛋问候。
+    """开机动画（A11）：logo 亮起 → yoy 睡醒变 YOY → 打招呼；节日换彩蛋问候。
     真机上电即播，不依赖 daemon，所以放在连接之前。"""
     today = today or datetime.date.today()
     greeting = BOOT_EGGS.get((today.month, today.day), "你好！")
     color = ROBOT_COLOR["claude"]
     frames = []
-    for face, msg in [("[-_-]", ""), ("[•_•]", ""), (f"{color}[◕‿◕]{RESET}", greeting)]:
+    for face, msg in [("yoy", ""), ("YOY", ""), (f"{color}YoY{RESET}", greeting)]:
         frames.append("\n".join([
             CLEAR + _title_line("YOY"),
             _line(),

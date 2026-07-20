@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>YOY（佑伊） · 屏幕预览</title>
+<!-- 联网加载的字体（离线时退回系统字体，不影响布局）：
+     Press Start 2P = 表情像素字；Montserrat / Noto Sans SC = 「固件模拟」
+     渲染模式用的真机字库同款（固件拉丁/数字用 Montserrat、中文用 Noto Sans SC） -->
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Montserrat:wght@400;600;700&family=Noto+Sans+SC:wght@400;700&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #efe8d8;
@@ -34,6 +38,8 @@
 
     --font-sans: "Segoe UI", ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
     --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+    /* 表情专用像素字体：让 YOY 三个字母本身成为"脸"（复古点阵感） */
+    --font-pixel: 'Press Start 2P', monospace;
   }
   :root[data-theme="dark"] {
     --bg: #171208;
@@ -150,12 +156,37 @@
     z-index: 4;
   }
 
-  .page { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 13px 15px; }
-  .page[hidden] { display: none; }
-  /* 总览页改成贴边九宫格布局，不需要 page 自带内边距/flex，留给网格自己切；
-     :not([hidden]) 是关键——避免和上面 .page[hidden] 同优先级时按源码顺序覆盖掉 display:none，
-     导致切到时钟页/系统页时总览页的卡片还叠在下面（复现了截图里的问题）。 */
-  .page[data-page="overview"]:not([hidden]) { padding: 0; display: block; }
+  /* ---- 灯阱格栅强度（对照 Divoom 用）----
+     关：纯净液晶画面（无点阵/扫描线）；
+     轻：默认档，当前真机 overlays.cpp 的 grille 就是这套参数；
+     重：Divoom 风 LED 灯珠面罩——每 4px 一颗圆形"灯珠"（透明圆心 = 亮珠），
+        珠间是明显的黑色格栅（radial-gradient 平铺，320px 宽 ≈ 80 珠/行，
+        接近 Pixoo-64 的颗粒度）。重档下扫描线关闭（格栅自带横向分隔）。 */
+  #gr-off:checked ~ .cube .screen { background: radial-gradient(130% 100% at 50% 6%, #171a22, #030405 70%); }
+  #gr-off:checked ~ .cube .screen::after { display: none; }
+  #gr-heavy:checked ~ .cube .screen::after { display: none; }
+  #gr-heavy:checked ~ .cube .screen::before {
+    content: "";
+    position: absolute; inset: 0; z-index: 4; pointer-events: none;
+    background: radial-gradient(circle at 2px 2px,
+      transparent 1.2px, rgba(0,0,0,.62) 2px) 0 0 / 4px 4px;
+  }
+
+  .page { position: absolute; inset: 0; display: none; flex-direction: column; padding: 13px 15px; }
+
+  /* ---- 无 JS 切换：radio + label + 兄弟选择器 ----
+     手机端的文件预览器可能不执行脚本（实测：按钮只剩 CSS 按压高亮、页面不切）。
+     所以 页面/田字格/渲染模式/灯阱格栅/背光 五组开关全部改成 <input type=radio>
+     +<label>，纯 CSS 即可切换；表情状态/电量横幅/佑伊联动/开机重播 这些要改
+     DOM 内容的演示仍需 JS（用浏览器打开即全功能）。radio 藏在 .wrap 顶部。 */
+  .sw { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  #pg-clock:checked ~ .cube [data-page="clock"],
+  #pg-system:checked ~ .cube [data-page="system"],
+  #pg-chat:checked ~ .cube [data-page="chat"],
+  #pg-saver:checked ~ .cube [data-page="saver"],
+  #pg-provision:checked ~ .cube [data-page="provision"] { display: flex; }
+  /* 总览页是贴边九宫格，不要 page 自带内边距/flex，留给网格自己切 */
+  #pg-overview:checked ~ .cube [data-page="overview"] { display: block; padding: 0; }
 
   /* ---- 顶部电量横幅：凌驾于所有页面之上 ---- */
   .banner {
@@ -173,11 +204,14 @@
      用 grid-gap 露出的底色当分隔线，不用额外画边框线。 */
   .ov-grid {
     position: absolute; inset: 0;
-    display: grid;
+    display: none;
     gap: 1px;
     background: rgba(255,255,255,.07); /* 分隔线颜色，由 gap 露出 */
   }
-  .ov-grid[hidden] { display: none; }
+  #ovn-1:checked ~ .cube .ov-grid[data-count="1"],
+  #ovn-2:checked ~ .cube .ov-grid[data-count="2"],
+  #ovn-3:checked ~ .cube .ov-grid[data-count="3"],
+  #ovn-4:checked ~ .cube .ov-grid[data-count="4"] { display: grid; }
   .ov-grid.c1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
   .ov-grid.c2 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; }
   .ov-grid.c3 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
@@ -203,29 +237,68 @@
 
   .face {
     flex: none; border-radius: 4px; display: flex; align-items: center; justify-content: center;
-    font-weight: 700; letter-spacing: -1px;
+    font-family: var(--font-pixel); font-weight: 400; letter-spacing: 0;
     background: #0e1118; color: #4b5262; border: 1px solid rgba(255,255,255,.07);
+    transition: color .3s, border-color .3s, text-shadow .3s, transform .3s;
+    will-change: transform, color;
   }
-  .working .face {
+  /* 工作状态：品牌色光晕 + 呼吸缩放 */
+  .tile-card.working .face {
     color: var(--rc); border-color: color-mix(in srgb, var(--rc) 55%, transparent);
     text-shadow: 0 0 6px var(--rc), 0 0 14px color-mix(in srgb, var(--rc) 65%, transparent);
     box-shadow: 0 0 10px -1px var(--rc);
+    animation: faceWork 1.2s ease-in-out infinite;
+  }
+  @keyframes faceWork {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.04); }
   }
 
   /* ---- A8 表情系统：mood 由 daemon 推导（报错皱眉 > 上下文快满冒汗 > 工作 > 睡眠），
-     与 sim_cube.py 的 ROBOT_FACES 一一对应。冒汗档在表情右上角挂一滴汗珠；
-     报错档整个表情变红（同 --danger，即上下文条 ≥80% 的红）。 ---- */
+     与 sim_cube.py 的 ROBOT_FACES 一一对应。表情是"YOY 字母脸"：
+     mood 决定字母帧（YOY/YoY 工作、Y0Y 冒汗、YxY 报错、yoy 睡眠），
+     并各配一段 CSS 动画：工作呼吸 / 睡眠打盹 / 冒汗抖动（挂汗珠）/ 报错闪烁。
+     冒汗、报错都变红（同 --danger，即上下文条 ≥80% 的红）。 ---- */
   .face { position: relative; }
+  /* 空闲（sleep）：暗淡 + 慢呼吸打盹 */
+  .tile-card[data-mood="sleep"] .face {
+    color: #4b5262; border-color: rgba(255,255,255,.07);
+    text-shadow: none; box-shadow: none;
+    opacity: .7;
+    animation: faceSleep 2.8s ease-in-out infinite;
+  }
+  @keyframes faceSleep {
+    0%, 100% { transform: scale(1); opacity: .7; }
+    50% { transform: scale(.96); opacity: .5; }
+  }
+  /* 快满（sweat）：变红抖动（帧内容 Y0Y，"O 变 0"），右上角挂汗珠 */
+  .tile-card[data-mood="sweat"] .face {
+    color: var(--danger); border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+    text-shadow: 0 0 6px var(--danger), 0 0 14px color-mix(in srgb, var(--danger) 65%, transparent);
+    box-shadow: 0 0 10px -1px var(--danger);
+    animation: faceSweat .3s infinite alternate;
+  }
+  @keyframes faceSweat {
+    0% { transform: translate(-1px, 1px) rotate(-1deg); }
+    100% { transform: translate(1px, -1px) rotate(1deg); }
+  }
   .tile-card[data-mood="sweat"] .face::after {
     content: "💧"; position: absolute; top: -18%; right: -16%; font-size: .5em;
+    font-family: var(--font-sans);
     filter: drop-shadow(0 0 3px rgba(108,158,255,.8));
     animation: drip 1.2s ease-in-out infinite;
   }
   @keyframes drip { 0%,100% { transform: translateY(0); opacity: .55; } 50% { transform: translateY(2px); opacity: 1; } }
+  /* 报错（error）：红色 + 硬切闪烁 */
   .tile-card[data-mood="error"] .face {
     color: var(--danger); border-color: color-mix(in srgb, var(--danger) 55%, transparent);
     text-shadow: 0 0 6px var(--danger), 0 0 14px color-mix(in srgb, var(--danger) 65%, transparent);
     box-shadow: 0 0 10px -1px var(--danger);
+    animation: faceError .5s steps(1) infinite;
+  }
+  @keyframes faceError {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .2; transform: scale(.9); }
   }
   .t-name { font-weight: 700; letter-spacing: .05em; color: #7d8594; line-height: 1; }
   .working .t-name { color: #f2f4f8; text-shadow: 0 0 8px color-mix(in srgb, var(--rc) 55%, transparent); }
@@ -309,11 +382,29 @@
   .chat-face {
     width: 40px; height: 40px; border-radius: 4px; flex: none;
     display: flex; align-items: center; justify-content: center;
-    font-size: 14px; font-weight: 700; letter-spacing: -1px;
+    font-family: var(--font-pixel); font-size: 14px; font-weight: 400; letter-spacing: 0;
     background: #0e1118; color: var(--chat);
     border: 1px solid color-mix(in srgb, var(--chat) 55%, transparent);
     text-shadow: 0 0 6px var(--chat), 0 0 14px color-mix(in srgb, var(--chat) 65%, transparent);
     box-shadow: 0 0 10px -1px var(--chat);
+    transition: transform .3s; will-change: transform;
+  }
+  /* 佑伊三态各配一段动画：聆听轻呼吸 / 思考左右摇头 / 回答放大说话 */
+  .chat-page[data-chat-state="listening"] .chat-face { animation: chatListen 1.5s ease-in-out infinite; }
+  @keyframes chatListen {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(.95); }
+  }
+  .chat-page[data-chat-state="thinking"] .chat-face { animation: chatThink 1s ease-in-out infinite; }
+  @keyframes chatThink {
+    0%, 100% { transform: rotate(0deg) scale(1); }
+    25% { transform: rotate(-3deg) scale(1.02); }
+    75% { transform: rotate(3deg) scale(1.02); }
+  }
+  .chat-page[data-chat-state="speaking"] .chat-face { animation: chatSpeak .8s ease-in-out infinite alternate; }
+  @keyframes chatSpeak {
+    0% { transform: scale(1); }
+    100% { transform: scale(1.1); }
   }
   .chat-title { display: flex; flex-direction: column; gap: 3px; }
   .chat-name { font-size: 13px; font-weight: 700; letter-spacing: .08em; color: #f2f4f8; }
@@ -330,12 +421,12 @@
 
   /* ---- 夜间模式（A7）：真机是 BLK 引脚 PWM 降背光（23:00~7:00 自动 25%），
      这里用整屏 brightness 滤镜近似——背光变暗时横幅、字幕一起变暗才符合物理 ---- */
-  .screen.night { filter: brightness(.3); }
+  #night-night:checked ~ .cube .screen { filter: brightness(.3); }
   .moon {
     position: absolute; top: 4px; right: 7px; z-index: 6; font-size: 10px;
     display: none; pointer-events: none;
   }
-  .screen.night .moon { display: block; }
+  #night-night:checked ~ .cube .screen .moon { display: block; }
 
   /* ---- 屏保页（A10）：深夜空闲的低亮度呼吸画面。daemon 只在
      夜间背光时段 + 全部空闲 时切入，替代 时钟⇄系统 轮换 ---- */
@@ -366,7 +457,7 @@
     animation: boot-in .7s ease-out;
   }
   .boot-face {
-    font-family: var(--font-mono); font-size: 19px; font-weight: 700; color: var(--claude);
+    font-family: var(--font-pixel); font-size: 19px; font-weight: 400; color: var(--claude);
     text-shadow: 0 0 8px var(--claude);
   }
   .boot-msg { font-size: 12px; color: #cfd8e6; letter-spacing: .06em; min-height: 1.2em; }
@@ -432,22 +523,77 @@
   .group { display: flex; flex-direction: column; gap: 6px; }
   .group-label { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-dim); font-weight: 600; }
   .btn-row { display: flex; gap: 6px; }
-  .btn-row button {
+  .btn-row button, .btn-row label {
     flex: 1; font-family: var(--font-mono); font-size: 12px; font-weight: 700; padding: 9px 6px; cursor: pointer;
     border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
     letter-spacing: .02em;
     transition: background .12s ease, color .12s ease, border-color .12s ease, transform .06s ease;
   }
-  .btn-row button:hover { border-color: var(--accent); }
-  .btn-row button:active { transform: translateY(1px); }
+  .btn-row button:hover, .btn-row label:hover { border-color: var(--accent); }
+  .btn-row button:active, .btn-row label:active { transform: translateY(1px); }
   .btn-row button.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-  .btn-row button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn-row label { text-align: center; user-select: none; }
+  /* radio 选中的 label 顶替 .active 高亮 */
+  #pg-overview:checked ~ .panel label[for="pg-overview"],
+  #pg-clock:checked ~ .panel label[for="pg-clock"],
+  #pg-system:checked ~ .panel label[for="pg-system"],
+  #pg-chat:checked ~ .panel label[for="pg-chat"],
+  #pg-saver:checked ~ .panel label[for="pg-saver"],
+  #pg-provision:checked ~ .panel label[for="pg-provision"],
+  #ovn-1:checked ~ .panel label[for="ovn-1"],
+  #ovn-2:checked ~ .panel label[for="ovn-2"],
+  #ovn-3:checked ~ .panel label[for="ovn-3"],
+  #ovn-4:checked ~ .panel label[for="ovn-4"],
+  #mode-design:checked ~ .panel label[for="mode-design"],
+  #mode-fw:checked ~ .panel label[for="mode-fw"],
+  #gr-off:checked ~ .panel label[for="gr-off"],
+  #gr-light:checked ~ .panel label[for="gr-light"],
+  #gr-heavy:checked ~ .panel label[for="gr-heavy"],
+  #night-day:checked ~ .panel label[for="night-day"],
+  #night-night:checked ~ .panel label[for="night-night"] {
+    background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
+  }
+  .btn-row button:focus-visible, .sw:focus-visible ~ .panel label { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   footer { color: var(--ink-dim); font-size: 11.5px; text-align: center; max-width: 44ch; line-height: 1.7; }
   code { font-family: var(--font-mono); background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; font-size: 11px; }
 
+  /* ---- 渲染模式「固件模拟」：把浏览器画面"降级"成真机 LVGL 的实际效果 ----
+     与设计稿模式的差异逐条对应固件实现：
+     1) 字体换真机字库同款：拉丁/数字 Montserrat、中文 Noto Sans SC；
+     2) 表情字号贴到固件 faceFont 的取档结果（8/12/16/20px，见 face.cpp）；
+     3) LVGL 画不了文字辉光：所有 text-shadow 关掉（盒子发光 box-shadow 保留，
+        对应 lv_obj 的 shadow 样式）；
+     4) 汗珠是纯色小圆点（真机没有 💧 emoji 位图，见 face.cpp 的 drop 对象）；
+     5) 整屏过 RGB565 量化滤镜（页面加载时 JS 注入 SVG feComponentTransfer，
+        R/B 32 阶、G 64 阶），还原 16 位色的色阶/色带。 */
+  #mode-fw:checked ~ .cube .screen { filter: url(#rgb565); }
+  #mode-fw:checked ~ #night-night:checked ~ .cube .screen { filter: url(#rgb565) brightness(.3); }
+  #mode-fw:checked ~ .cube .screen * { text-shadow: none !important; }
+  #mode-fw:checked ~ .cube .screen .t-name, #mode-fw:checked ~ .cube .screen .t-model, #mode-fw:checked ~ .cube .screen .ctxrow .pct, #mode-fw:checked ~ .cube .screen .usagerow .pct,
+  #mode-fw:checked ~ .cube .screen .usagerow .u-label, #mode-fw:checked ~ .cube .screen .badge, #mode-fw:checked ~ .cube .screen .ov-foot, #mode-fw:checked ~ .cube .screen .foot-time,
+  #mode-fw:checked ~ .cube .screen .clk-date, #mode-fw:checked ~ .cube .screen .clk-time, #mode-fw:checked ~ .cube .screen .stat-val, #mode-fw:checked ~ .cube .screen .stat-label,
+  #mode-fw:checked ~ .cube .screen .saver-robot, #mode-fw:checked ~ .cube .screen .saver-zz, #mode-fw:checked ~ .cube .screen .saver-time,
+  #mode-fw:checked ~ .cube .screen .boot-logo, #mode-fw:checked ~ .cube .screen .pv-logo, #mode-fw:checked ~ .cube .screen .pv-info {
+    font-family: 'Montserrat', var(--font-sans);
+  }
+  #mode-fw:checked ~ .cube .screen .chat-line, #mode-fw:checked ~ .cube .screen .chat-name, #mode-fw:checked ~ .cube .screen .chat-state, #mode-fw:checked ~ .cube .screen .banner,
+  #mode-fw:checked ~ .cube .screen .clk-weather, #mode-fw:checked ~ .cube .screen .sys-sub, #mode-fw:checked ~ .cube .screen .boot-msg, #mode-fw:checked ~ .cube .screen .pv-why {
+    font-family: 'Noto Sans SC', var(--font-sans);
+  }
+  #mode-fw:checked ~ .cube .screen .c1 .face { font-size: 20px; }
+  #mode-fw:checked ~ .cube .screen .c2 .face { font-size: 12px; }
+  #mode-fw:checked ~ .cube .screen .c3 .face { font-size: 8px; }
+  #mode-fw:checked ~ .cube .screen .chat-face { font-size: 12px; }
+  #mode-fw:checked ~ .cube .screen .boot-face { font-size: 16px; }
+  #mode-fw:checked ~ .cube .screen .tile-card[data-mood="sweat"] .face::after {
+    content: ""; width: .5em; height: .5em; border-radius: 50%;
+    background: var(--chat); filter: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .cube-led, .banner, .banner.warn { animation: none; transition: none; }
+    .face, .chat-face { animation: none !important; transition: none !important; }
     .tile-card[data-mood="sweat"] .face::after { animation: none; }
   }
 </style>
@@ -455,10 +601,29 @@
 <body>
 
 <div class="wrap">
+  <!-- 无 JS 切换用的 radio（label 在下方控制面板里）；SVG 是 RGB565 量化滤镜 -->
+  <input type="radio" class="sw" name="pg" id="pg-overview" checked>
+  <input type="radio" class="sw" name="pg" id="pg-clock">
+  <input type="radio" class="sw" name="pg" id="pg-system">
+  <input type="radio" class="sw" name="pg" id="pg-chat">
+  <input type="radio" class="sw" name="pg" id="pg-saver">
+  <input type="radio" class="sw" name="pg" id="pg-provision">
+  <input type="radio" class="sw" name="ovn" id="ovn-1">
+  <input type="radio" class="sw" name="ovn" id="ovn-2" checked>
+  <input type="radio" class="sw" name="ovn" id="ovn-3">
+  <input type="radio" class="sw" name="ovn" id="ovn-4">
+  <input type="radio" class="sw" name="mode" id="mode-design" checked>
+  <input type="radio" class="sw" name="mode" id="mode-fw">
+  <input type="radio" class="sw" name="grille" id="gr-off">
+  <input type="radio" class="sw" name="grille" id="gr-light" checked>
+  <input type="radio" class="sw" name="grille" id="gr-heavy">
+  <input type="radio" class="sw" name="night" id="night-day" checked>
+  <input type="radio" class="sw" name="night" id="night-night">
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute"><filter id="rgb565"><feComponentTransfer><feFuncR type="discrete" tableValues="0.0000 0.0323 0.0645 0.0968 0.1290 0.1613 0.1935 0.2258 0.2581 0.2903 0.3226 0.3548 0.3871 0.4194 0.4516 0.4839 0.5161 0.5484 0.5806 0.6129 0.6452 0.6774 0.7097 0.7419 0.7742 0.8065 0.8387 0.8710 0.9032 0.9355 0.9677 1.0000"/><feFuncG type="discrete" tableValues="0.0000 0.0159 0.0317 0.0476 0.0635 0.0794 0.0952 0.1111 0.1270 0.1429 0.1587 0.1746 0.1905 0.2063 0.2222 0.2381 0.2540 0.2698 0.2857 0.3016 0.3175 0.3333 0.3492 0.3651 0.3810 0.3968 0.4127 0.4286 0.4444 0.4603 0.4762 0.4921 0.5079 0.5238 0.5397 0.5556 0.5714 0.5873 0.6032 0.6190 0.6349 0.6508 0.6667 0.6825 0.6984 0.7143 0.7302 0.7460 0.7619 0.7778 0.7937 0.8095 0.8254 0.8413 0.8571 0.8730 0.8889 0.9048 0.9206 0.9365 0.9524 0.9683 0.9841 1.0000"/><feFuncB type="discrete" tableValues="0.0000 0.0323 0.0645 0.0968 0.1290 0.1613 0.1935 0.2258 0.2581 0.2903 0.3226 0.3548 0.3871 0.4194 0.4516 0.4839 0.5161 0.5484 0.5806 0.6129 0.6452 0.6774 0.7097 0.7419 0.7742 0.8065 0.8387 0.8710 0.9032 0.9355 0.9677 1.0000"/></feComponentTransfer></filter></svg>
   <header>
-    <p class="eyebrow">YOY · 佑伊 · 屏幕预览（田字格布局）</p>
-    <h1>总览页改成按工具数量切格子</h1>
-    <p class="sub">1 个工具在跑就整屏都是它，2 个左右对切，3 个按田字格 2×2 分布（第 4 格留空），4 个（Claude / Codex / Gemini / Grok 全在跑）正好填满田字格。格子越大，机器人图标、字号、上下文条分辨率都跟着放大，不是简单缩放。下方"总览工具数"按钮可以切四种情况看效果。</p>
+    <p class="eyebrow">YOY · 佑伊 · 屏幕预览（动态字体表情）</p>
+    <h1>每个 YOY 都会"活"起来</h1>
+    <p class="sub">表情换成像素字体的 YOY 字母脸：工作 <code>YOY/YoY</code> 轮播、空闲 <code>yoy</code> 打盹、快满 <code>Y0Y</code> 变红抖动（挂汗珠）、报错 <code>YxY</code> 闪烁，每个状态都有专属动画。总览页仍是田字格布局（1 整屏 / 2 对切 / 3 田字格留空格 / 4 满格），格子越大字号跟着放大。下方按钮可以切页面、工具数和表情状态看效果。</p>
   </header>
 
   <div class="cube">
@@ -472,7 +637,7 @@
         <div class="ov-grid c1" data-count="1">
           <div class="tile-card working" data-tool="claude" data-mood="work" style="--rc: var(--claude)">
             <span class="badge">×2</span>
-            <span class="face">•‿•</span>
+            <span class="face">YOY</span>
             <span class="t-name">CLAUDE</span>
             <span class="t-model">sonnet-5</span>
             <span class="ctxrow">
@@ -491,7 +656,7 @@
         <div class="ov-grid c2" data-count="2">
           <div class="tile-card working" data-tool="claude" data-mood="work" style="--rc: var(--claude)">
             <span class="badge">×2</span>
-            <span class="face">•‿•</span>
+            <span class="face">YOY</span>
             <span class="t-name">CLAUDE</span>
             <span class="t-model">sonnet-5</span>
             <span class="ctxrow">
@@ -507,7 +672,7 @@
           </div>
           <!-- Codex 上下文 85% ≥ 80%：即使空闲也按规则冒汗（daemon 推导的 mood=sweat） -->
           <div class="tile-card" data-tool="codex" data-mood="sweat" style="--rc: var(--codex)">
-            <span class="face">•⌓•</span>
+            <span class="face">Y0Y</span>
             <span class="t-name">CODEX</span>
             <span class="t-model">gpt-5.1-codex</span>
             <span class="ctxrow">
@@ -517,10 +682,10 @@
           </div>
         </div>
 
-        <div class="ov-grid c3" data-count="3" hidden>
+        <div class="ov-grid c3" data-count="3">
           <div class="tile-card working" data-tool="claude" data-mood="work" style="--rc: var(--claude)">
             <span class="badge">×2</span>
-            <span class="face">•‿•</span>
+            <span class="face">YOY</span>
             <span class="t-name">CLAUDE</span>
             <span class="t-model">sonnet-5</span>
             <span class="ctxrow">
@@ -536,7 +701,7 @@
           </div>
           <!-- Codex 上下文 85% ≥ 80%：即使空闲也按规则冒汗（daemon 推导的 mood=sweat） -->
           <div class="tile-card" data-tool="codex" data-mood="sweat" style="--rc: var(--codex)">
-            <span class="face">•⌓•</span>
+            <span class="face">Y0Y</span>
             <span class="t-name">CODEX</span>
             <span class="t-model">gpt-5.1-codex</span>
             <span class="ctxrow">
@@ -545,7 +710,7 @@
             </span>
           </div>
           <div class="tile-card" data-tool="grok" data-mood="sleep" style="--rc: var(--grok)">
-            <span class="face">-_-</span>
+            <span class="face">yoy</span>
             <span class="t-name">GROK</span>
             <span class="t-model">grok-4-fast</span>
             <span class="ctxrow">
@@ -557,10 +722,10 @@
         </div>
 
         <!-- 4 个工具：复用 c3 的 2×2 田字格与字号档位，第 4 格由第 4 位的 Gemini 填上 -->
-        <div class="ov-grid c3" data-count="4" hidden>
+        <div class="ov-grid c3" data-count="4">
           <div class="tile-card working" data-tool="claude" data-mood="work" style="--rc: var(--claude)">
             <span class="badge">×2</span>
-            <span class="face">•‿•</span>
+            <span class="face">YOY</span>
             <span class="t-name">CLAUDE</span>
             <span class="t-model">sonnet-5</span>
             <span class="ctxrow">
@@ -576,7 +741,7 @@
           </div>
           <!-- Codex 上下文 85% ≥ 80%：即使空闲也按规则冒汗（daemon 推导的 mood=sweat） -->
           <div class="tile-card" data-tool="codex" data-mood="sweat" style="--rc: var(--codex)">
-            <span class="face">•⌓•</span>
+            <span class="face">Y0Y</span>
             <span class="t-name">CODEX</span>
             <span class="t-model">gpt-5.1-codex</span>
             <span class="ctxrow">
@@ -585,7 +750,7 @@
             </span>
           </div>
           <div class="tile-card" data-tool="grok" data-mood="sleep" style="--rc: var(--grok)">
-            <span class="face">-_-</span>
+            <span class="face">yoy</span>
             <span class="t-name">GROK</span>
             <span class="t-model">grok-4-fast</span>
             <span class="ctxrow">
@@ -594,7 +759,7 @@
             </span>
           </div>
           <div class="tile-card" data-tool="gemini" data-mood="sleep" style="--rc: var(--gemini)">
-            <span class="face">-_-</span>
+            <span class="face">yoy</span>
             <span class="t-name">GEMINI</span>
             <span class="t-model">gemini-3-pro</span>
             <span class="ctxrow">
@@ -608,7 +773,7 @@
       </div>
 
       <!-- 时钟页 -->
-      <div class="page clock-page" data-page="clock" hidden>
+      <div class="page clock-page" data-page="clock">
         <div class="clk-date">07-13 · 周一</div>
         <div class="clk-time">14:32</div>
         <div class="clk-weather">深圳 · 多云 · <b>31°</b>（26°~33°）</div>
@@ -616,7 +781,7 @@
 
       <!-- 系统页：CPU / 内存两个核心数值居中并排，网速与电量降级成次要信息，
            电量只显示百分比——充电状态已经由顶部横幅单独提醒，这里不重复 -->
-      <div class="page sys-page" data-page="system" hidden>
+      <div class="page sys-page" data-page="system">
         <div class="sys-stats">
           <div class="stat" style="--sc:#7fa8ff">
             <span class="stat-val">42<i>%</i></span>
@@ -642,9 +807,9 @@
 
       <!-- 对话字幕页（A6）：语音对话进行中凌驾于常规页面，静默 10 秒自动退出。
            佑伊表情三态：聆听/思考/回答；字幕由 daemon 的 /chat 入口打点推送 -->
-      <div class="page chat-page" data-page="chat" hidden>
+      <div class="page chat-page" data-page="chat" data-chat-state="speaking">
         <div class="chat-head">
-          <span class="chat-face" id="chatFace">◕‿◕</span>
+          <span class="chat-face" id="chatFace">YOY</span>
           <span class="chat-title">
             <span class="chat-name">佑伊</span>
             <span class="chat-state" id="chatState">回答中</span>
@@ -661,14 +826,14 @@
 
       <!-- 配网页（E1）：真机复用 PG_WAIT 等待页，WiFi 连不上 3 次或长按按钮进入；
            手机连热点 YOY-SETUP 后弹出的网页见 docs/配网页面预览.html -->
-      <div class="page provision-page" data-page="provision" hidden>
+      <div class="page provision-page" data-page="provision">
         <div class="pv-logo">YOY</div>
         <div class="pv-why">配网模式 · 手机连热点</div>
         <div class="pv-info">YOY-SETUP &gt; 192.168.4.1 <span class="dots" id="pvDots">.</span></div>
       </div>
 
       <!-- 屏保页（A10）：夜间空闲时 daemon 推 page:"saver"，通常与夜间背光 25% 同时出现 -->
-      <div class="page saver-page" data-page="saver" hidden>
+      <div class="page saver-page" data-page="saver">
         <div class="saver-stars"><span>✦</span><span>·</span><span>✧</span></div>
         <div class="saver-robot">[-_-]<span class="saver-zz"> zZ</span></div>
         <div class="saver-time">01:30</div>
@@ -677,7 +842,7 @@
       <!-- 开机动画（A11）：覆盖层，页面加载时自动播一遍，可用下方按钮重播 -->
       <div class="boot" id="bootOverlay" aria-hidden="true">
         <div class="boot-logo">YOY</div>
-        <div class="boot-face" id="bootFace">[-_-]</div>
+        <div class="boot-face" id="bootFace">yoy</div>
         <div class="boot-msg" id="bootMsg"></div>
       </div>
     </div>
@@ -687,21 +852,40 @@
     <div class="group">
       <span class="group-label">页面</span>
       <div class="btn-row" id="pageBtns">
-        <button data-page-btn="overview" class="active">总览页</button>
-        <button data-page-btn="clock">时钟页</button>
-        <button data-page-btn="system">系统页</button>
-        <button data-page-btn="chat">对话页</button>
-        <button data-page-btn="saver">屏保页</button>
-        <button data-page-btn="provision">配网页</button>
+        <label for="pg-overview" data-page-btn="overview">总览页</label>
+        <label for="pg-clock" data-page-btn="clock">时钟页</label>
+        <label for="pg-system" data-page-btn="system">系统页</label>
+        <label for="pg-chat" data-page-btn="chat">对话页</label>
+        <label for="pg-saver" data-page-btn="saver">屏保页</label>
+        <label for="pg-provision" data-page-btn="provision">配网页</label>
+      </div>
+    </div>
+    <div class="group">
+      <!-- 固件模拟：同一页面按真机 LVGL 的实际能力重渲（字库/字号/无文字辉光/
+           RGB565 色阶/纯色汗珠点），用来对照设计稿和真机的差距 -->
+      <span class="group-label">渲染模式</span>
+      <div class="btn-row" id="modeBtns">
+        <label for="mode-design">设计稿</label>
+        <label for="mode-fw">固件模拟</label>
+      </div>
+    </div>
+    <div class="group">
+      <!-- 三档对照：轻 = 真机当前 grille 参数；重 = Divoom 风 LED 灯珠面罩，
+           选定后再把对应参数同步进 overlays.cpp -->
+      <span class="group-label">灯阱格栅（Divoom 质感强度）</span>
+      <div class="btn-row" id="grilleBtns">
+        <label for="gr-off">关</label>
+        <label for="gr-light">轻 · 真机当前</label>
+        <label for="gr-heavy">重 · Divoom 风</label>
       </div>
     </div>
     <div class="group">
       <span class="group-label">总览工具数（田字格）</span>
       <div class="btn-row" id="ovCountBtns">
-        <button data-ovcount-btn="1">1 个 · 整屏</button>
-        <button data-ovcount-btn="2" class="active">2 个 · 对切</button>
-        <button data-ovcount-btn="3">3 个 · 田字格</button>
-        <button data-ovcount-btn="4">4 个 · 满格</button>
+        <label for="ovn-1">1 个 · 整屏</label>
+        <label for="ovn-2">2 个 · 对切</label>
+        <label for="ovn-3">3 个 · 田字格</label>
+        <label for="ovn-4">4 个 · 满格</label>
       </div>
     </div>
     <div class="group">
@@ -736,8 +920,8 @@
       <!-- A7 演示：真机 23:00~7:00 自动降背光到 25%（config.NIGHT_START/END） -->
       <span class="group-label">背光（A7：夜间 23:00~7:00 自动降到 25%）</span>
       <div class="btn-row" id="nightBtns">
-        <button data-night-btn="day" class="active">☀️ 白天 100%</button>
-        <button data-night-btn="night">🌙 夜间 25%</button>
+        <label for="night-day">☀️ 白天 100%</label>
+        <label for="night-night">🌙 夜间 25%</label>
       </div>
     </div>
     <div class="group">
@@ -754,9 +938,11 @@
     设计参考：Tidbyt（retro pixel display，tidbyt.com）／ Divoom Pixoo（像素艺术屏，divoom.com）。
     总览页的田字格切法：格子数随「正在运行的工具数」变化（1 整屏 / 2 对切 / 3 田字格留空格 /
     4 满格），不是固定网格缩放。该布局已确认为真机固件的显示基准（见 docs/开发计划.md 阶段三）；
-    <code>sim_cube.py</code> 是终端字符版，以每工具一行近似。机器人表情每 550ms 轮播一帧，
-    对应 daemon 每秒推送一帧的动画节拍。表情四档（A8）：工作轮播 / 空闲闭眼 /
-    上下文 ≥80% 冒汗（挂汗珠）/ 报错皱眉（红色，POST <code>/event</code> 打点后保持 30 秒），
+    <code>sim_cube.py</code> 是终端字符版，以每工具一行近似。表情是像素字体
+    <code>Press Start 2P</code> 写的 YOY 字母脸，每 550ms 轮播一帧，
+    对应 daemon 每秒推送一帧的动画节拍。表情四档（A8）：工作 YOY/YoY 轮播（呼吸）/
+    空闲 yoy 打盹 / 上下文 ≥80% 冒汗 Y0Y 变红抖动（挂汗珠）/ 报错 YxY
+    闪烁（红色，POST <code>/event</code> 打点后保持 30 秒），
     优先级 报错 &gt; 冒汗 &gt; 工作 &gt; 睡眠。对话字幕页（A6）：任何脚本 POST
     <code>/chat</code> 即切入，滚动显示最近对话，静默 10 秒自动退回；佑伊表情
     聆听/思考/回答三态。夜间模式（A7）：daemon 每帧推 <code>brightness</code>，
@@ -765,34 +951,17 @@
     配合夜间背光看效果最准。开机动画（A11）：上电本地播放，不依赖 daemon；
     元旦 / 1024 / 圣诞当天问候语换彩蛋版。配网页（E1）：WiFi 连不上 3 次或
     长按按钮进入，摆件开热点 <code>YOY-SETUP</code>，手机连上后自动弹出
-    配网网页（见 <code>docs/配网页面预览.html</code>）。
+    配网网页（见 <code>docs/配网页面预览.html</code>）。渲染模式「固件模拟」：
+    按真机 LVGL 的实际能力重渲同一页面——字库换 Montserrat / Noto Sans SC、
+    表情字号贴 <code>face.cpp</code> 的 8/12/16/20px 四档、去掉 LVGL 画不了的
+    文字辉光、汗珠变纯色圆点、整屏过 RGB565 量化滤镜，用来对照设计稿与真机差距。
   </footer>
 </div>
 
 <script>
-  // 页面切换
-  var pageBtns = document.querySelectorAll('[data-page-btn]');
-  var pages = document.querySelectorAll('[data-page]');
-  pageBtns.forEach(function (b) {
-    b.addEventListener('click', function () {
-      pageBtns.forEach(function (x) { x.classList.remove('active'); });
-      b.classList.add('active');
-      var p = b.getAttribute('data-page-btn');
-      pages.forEach(function (pg) { pg.hidden = pg.getAttribute('data-page') !== p; });
-    });
-  });
-
-  // 总览页田字格：按工具数量切换 1 / 2 / 3 格布局
-  var ovBtns = document.querySelectorAll('[data-ovcount-btn]');
-  var ovGrids = document.querySelectorAll('.ov-grid');
-  ovBtns.forEach(function (b) {
-    b.addEventListener('click', function () {
-      ovBtns.forEach(function (x) { x.classList.remove('active'); });
-      b.classList.add('active');
-      var n = b.getAttribute('data-ovcount-btn');
-      ovGrids.forEach(function (g) { g.hidden = g.getAttribute('data-count') !== n; });
-    });
-  });
+  // 页面 / 田字格 / 渲染模式 / 背光 / 灯阱格栅 五组开关已改为 radio+label 纯 CSS
+  // 切换（手机端不执行脚本也能切页），这里不再需要对应 JS。以下仅保留需要改动
+  // DOM 内容的演示开关：表情 / 电量横幅 / 佑伊三态 / 开机动画。
 
   // 电量横幅切换
   var alertBtns = document.querySelectorAll('[data-alert-btn]');
@@ -817,10 +986,10 @@
   // sleep 空闲闭眼。sleep 只有一帧，天然定格，等价于旧版「idle 不推帧」。
   // 文字表情 550ms 换一帧才不闪烁（真实位图精灵可以更快）。
   var MOOD_FRAMES = {
-    work:  ['•‿•', '•▿•', '•‿•', '◕‿◕'],
-    sweat: ['•⌓•', '˙⌓˙'],
-    error: ['>_<', '>_<', '×_×'],
-    sleep: ['-_-']
+    work:  ['YOY', 'YoY', 'YOY', 'YoY'],
+    sweat: ['Y0Y', 'Y0Y'],
+    error: ['YxY', 'YxY', 'YxY'],
+    sleep: ['yoy']
   };
 
   function moodOf(faceEl) {
@@ -890,18 +1059,21 @@
 
   // ---- A6 对话字幕页：佑伊三态表情（与 sim_cube.py 的 CHAT_FACES 一一对应）----
   var CHAT_FRAMES = {
-    listening: ['•_•', '•‿•'],
-    thinking:  ['•~•', '•-•'],
-    speaking:  ['◕‿◕', '•▿•']
+    listening: ['Y·Y', 'Y·Y'],
+    thinking:  ['Y~Y', 'Y~Y'],
+    speaking:  ['YOY', 'YoY']
   };
   var CHAT_LABELS = { listening: '聆听中…', thinking: '思考中…', speaking: '回答中' };
   var chatState = 'speaking';
   var chatFace = document.getElementById('chatFace');
   var chatStateLabel = document.getElementById('chatState');
+  var chatPage = document.querySelector('.chat-page');
 
   function tickChatFace(idx) {
     var frames = CHAT_FRAMES[chatState];
     chatFace.textContent = frames[idx % frames.length];
+    // data-chat-state 同步给 CSS，选中对应的状态动画（聆听/思考/回答）
+    chatPage.setAttribute('data-chat-state', chatState);
   }
 
   document.querySelectorAll('[data-chat-state-btn]').forEach(function (b) {
@@ -911,8 +1083,8 @@
       chatState = b.getAttribute('data-chat-state-btn');
       chatStateLabel.textContent = CHAT_LABELS[chatState];
       tickChatFace(frameIdx);
-      // 顺手把预览切到对话页，省得还要再点一次
-      document.querySelector('[data-page-btn="chat"]').click();
+      // 顺手把预览切到对话页（勾上对应 radio），省得还要再点一次
+      document.getElementById('pg-chat').checked = true;
     });
   });
 
@@ -924,8 +1096,8 @@
   }
 
   // ---- A11 开机动画：与 sim_cube.py 的 boot_frames 同一套帧
-  //（logo 亮起 → 机器人睁眼 → 打招呼），节日日期问候语换彩蛋版 ----
-  var BOOT_SEQ = ['[-_-]', '[•_•]', '[◕‿◕]'];
+  //（logo 亮起 → yoy 睡醒变 YOY → 打招呼），节日日期问候语换彩蛋版 ----
+  var BOOT_SEQ = ['yoy', 'YOY', 'YoY'];
   var bootOverlay = document.getElementById('bootOverlay');
   var bootFace = document.getElementById('bootFace');
   var bootMsg = document.getElementById('bootMsg');
@@ -961,16 +1133,8 @@
       pvDots.textContent = '...'.slice(0, n);
     }, 500);
   }
-
-  // ---- A7 夜间模式：真机是 BLK PWM 降背光，这里用 brightness 滤镜近似 ----
-  var screen = document.getElementById('screen');
-  document.querySelectorAll('[data-night-btn]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      document.querySelectorAll('[data-night-btn]').forEach(function (x) { x.classList.remove('active'); });
-      b.classList.add('active');
-      screen.classList.toggle('night', b.getAttribute('data-night-btn') === 'night');
-    });
-  });
+  // 背光（A7）/ 渲染模式（固件模拟，RGB565 滤镜见 .wrap 内联 SVG）/ 灯阱格栅
+  // 三档，均已改为 radio+CSS 切换，无需 JS。
 </script>
 </body>
 </html>

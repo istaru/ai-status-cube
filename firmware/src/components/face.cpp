@@ -1,113 +1,225 @@
-#include <esp_heap_caps.h>
 #include "face.h"
 #include "colors.h"
 
-// canvas 内画实心圆
-static void faceDot(lv_obj_t *cv, int cx, int cy, int r, lv_color_t col) {
-  lv_draw_rect_dsc_t d; lv_draw_rect_dsc_init(&d);
-  d.bg_color = col; d.bg_opa = LV_OPA_COVER; d.radius = LV_RADIUS_CIRCLE;
-  lv_canvas_draw_rect(cv, cx - r, cy - r, 2 * r + 1, 2 * r + 1, &d);
+// YOY 字母脸（A8）：帧内容、字体、动效都对齐 docs/sim_cube_preview.html——
+// 字体用同款 Press Start 2P（src/fonts/lv_font_press_start_*.c），字母帧与
+// 预览页 MOOD_FRAMES / CHAT_FRAMES、sim_cube.py 的 ROBOT_FACES / CHAT_FACES
+// 一一对应；预览页的 CSS 动画在这里逐条翻译成 lv_anim：
+//   工作 faceWork 1.2s 呼吸缩放 / 睡眠 faceSleep 2.8s 打盹变暗 /
+//   冒汗 faceSweat 0.3s 抖动 + drip 1.2s 汗珠滴落 / 报错 faceError 0.5s 硬切闪烁 /
+//   佑伊 chatListen 1.5s 轻呼吸 / chatThink 1s 摇头 / chatSpeak 0.8s 说话缩放。
+// 字母帧轮播（YOY⇄YoY）由内部 550ms 定时器推进，同预览页节拍，
+// 不再受 daemon 每秒一帧的推送节拍限制。
+
+// ---- 每张脸的运行状态：faceUpdate 只登记，动效由定时器 + lv_anim 驱动 ----
+struct FaceSlot {
+  lv_obj_t *box, *lbl, *drop;   // box 为空 = 槽位空闲
+  char mood[10];                // work/sleep/sweat/error/listen/think/speak
+  char applied[10];             // 动画已按此 mood 配置，避免每帧重启
+  bool working, appliedWorking;
+};
+// 总览 4 + 对话 1 + 开机 1，留点余量
+static FaceSlot slots[8] = {};
+static lv_timer_t *letterTimer = nullptr;
+static uint32_t letterFrame = 0;
+
+// 像素字体每个字符宽 = 字号，"YOY" 三个字符要装进 S 宽的方框
+static const lv_font_t *faceFont(int S) {
+  if (S >= 60) return &lv_font_press_start_20;
+  if (S >= 44) return &lv_font_press_start_16;
+  if (S >= 34) return &lv_font_press_start_12;
+  return &lv_font_press_start_8;
 }
 
-// canvas 内画 1px 线段
-static void faceLine(lv_obj_t *cv, int x1, int y1, int x2, int y2, lv_color_t col) {
-  lv_point_t p[2] = {{(lv_coord_t)x1, (lv_coord_t)y1}, {(lv_coord_t)x2, (lv_coord_t)y2}};
-  lv_draw_line_dsc_t d; lv_draw_line_dsc_init(&d);
-  d.color = col; d.width = 1; d.opa = LV_OPA_COVER;
-  lv_canvas_draw_line(cv, p, 2, &d);
+static const char *textFor(const char *mood, uint32_t frame) {
+  static const char *WORK[4]  = {"YOY", "YoY", "YOY", "YoY"};
+  static const char *SPEAK[2] = {"YOY", "YoY"};
+  String m(mood);
+  if (m == "error")  return "YxY";
+  if (m == "sweat")  return "Y0Y";
+  if (m == "sleep")  return "yoy";
+  if (m == "listen") return "Y\xC2\xB7Y";   // 与预览页同款 Y·Y
+  if (m == "think")  return "Y~Y";
+  if (m == "speak")  return SPEAK[frame % 2];
+  return WORK[frame % 4];                   // work / 未知 mood 一律按工作轮播
 }
 
-// canvas 内画弧
-static void faceArc(lv_obj_t *cv, int cx, int cy, int r, int start, int end, int w, lv_color_t col) {
-  lv_draw_arc_dsc_t d; lv_draw_arc_dsc_init(&d);
-  d.color = col; d.width = w; d.opa = LV_OPA_COVER;
-  lv_canvas_draw_arc(cv, cx, cy, r, start, end, &d);
+// ---- lv_anim 胶水 ----
+static void animZoom(void *var, int32_t v)  { lv_obj_set_style_transform_zoom((lv_obj_t *)var, v, LV_PART_MAIN); }
+static void animAngle(void *var, int32_t v) { lv_obj_set_style_transform_angle((lv_obj_t *)var, v, LV_PART_MAIN); }
+static void animTx(void *var, int32_t v)    { lv_obj_set_style_translate_x((lv_obj_t *)var, v, LV_PART_MAIN); }
+static void animTy(void *var, int32_t v)    { lv_obj_set_style_translate_y((lv_obj_t *)var, v, LV_PART_MAIN); }
+static void animOpa(void *var, int32_t v)   { lv_obj_set_style_opa((lv_obj_t *)var, (lv_opa_t)v, LV_PART_MAIN); }
+
+// 往返循环动画：v0→v1 用 ms 毫秒，再原路返回，无限重复
+static void animLoop(lv_obj_t *obj, lv_anim_exec_xcb_t cb, int32_t v0, int32_t v1,
+                     uint32_t ms, lv_anim_path_cb_t path = lv_anim_path_ease_in_out) {
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, obj);
+  lv_anim_set_exec_cb(&a, cb);
+  lv_anim_set_values(&a, v0, v1);
+  lv_anim_set_time(&a, ms);
+  lv_anim_set_playback_time(&a, ms);
+  lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+  lv_anim_set_path_cb(&a, path);
+  lv_anim_start(&a);
+}
+
+static void animKill(FaceSlot &s) {
+  lv_anim_del(s.box, nullptr);
+  lv_anim_del(s.lbl, nullptr);
+  lv_anim_del(s.drop, nullptr);
+  lv_obj_set_style_transform_zoom(s.box, 256, LV_PART_MAIN);
+  lv_obj_set_style_transform_angle(s.box, 0, LV_PART_MAIN);
+  lv_obj_set_style_translate_x(s.box, 0, LV_PART_MAIN);
+  lv_obj_set_style_opa(s.lbl, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_translate_y(s.drop, 0, LV_PART_MAIN);
+  lv_obj_set_style_opa(s.drop, LV_OPA_COVER, LV_PART_MAIN);
+}
+
+// mood 或 working 变化时重配动画，参数逐条对应预览页的 @keyframes
+static void animApply(FaceSlot &s) {
+  animKill(s);
+  String m(s.mood);
+  if (m == "sweat") {
+    // faceSweat .3s 抖动（±1px 平移 + ±1° 微旋转）+ drip 1.2s 汗珠滴落
+    animLoop(s.box, animTx, -1, 1, 150, lv_anim_path_linear);
+    animLoop(s.box, animAngle, -10, 10, 150, lv_anim_path_linear);
+    animLoop(s.drop, animTy, 0, 2, 600);
+    animLoop(s.drop, animOpa, 140, 255, 600);
+  } else if (m == "error") {
+    // faceError .5s steps 硬切闪烁
+    animLoop(s.lbl, animOpa, LV_OPA_COVER, LV_OPA_20, 250, lv_anim_path_step);
+  } else if (m == "sleep") {
+    // faceSleep 2.8s 打盹：缩到 0.96 + 字母 70%→50% 透明呼吸
+    animLoop(s.box, animZoom, 256, 246, 1400);
+    animLoop(s.lbl, animOpa, LV_OPA_70, LV_OPA_50, 1400);
+  } else if (m == "listen") {
+    // chatListen 1.5s 轻呼吸（缩到 0.95）
+    animLoop(s.box, animZoom, 256, 243, 750);
+  } else if (m == "think") {
+    // chatThink 1s 左右摇头（±3°）
+    animLoop(s.box, animAngle, -30, 30, 500);
+  } else if (m == "speak") {
+    // chatSpeak .8s 说话缩放（1→1.1）
+    animLoop(s.box, animZoom, 256, 282, 400);
+  } else if (s.working) {
+    // faceWork 1.2s 呼吸缩放（1→1.04）
+    animLoop(s.box, animZoom, 256, 266, 600);
+  }
+}
+
+// 550ms 字母帧节拍（同预览页 setInterval(tickAnimation, 550)）；
+// 单帧 mood（睡眠等）文本不变就不动，免得空刷新
+static void letterTick(lv_timer_t *) {
+  letterFrame++;
+  for (FaceSlot &s : slots)
+    if (s.box) {
+      const char *t = textFor(s.mood, letterFrame);
+      if (strcmp(lv_label_get_text(s.lbl), t) != 0) lv_label_set_text(s.lbl, t);
+    }
+}
+
+static void faceDelCb(lv_event_t *e) {
+  lv_obj_t *obj = lv_event_get_target(e);
+  for (FaceSlot &s : slots)
+    if (s.box == obj) {
+      // 先杀动画再放槽位，避免动画回调摸到已删除的对象
+      lv_anim_del(s.box, nullptr);
+      lv_anim_del(s.lbl, nullptr);
+      lv_anim_del(s.drop, nullptr);
+      s.box = nullptr;
+    }
 }
 
 lv_obj_t *faceCreate(lv_obj_t *parent, int S) {
-  lv_obj_t *cv = lv_canvas_create(parent);
-  lv_obj_remove_style_all(cv);
-  lv_obj_clear_flag(cv, LV_OBJ_FLAG_SCROLLABLE);
-  size_t bufBytes = LV_CANVAS_BUF_SIZE_TRUE_COLOR_ALPHA(S, S);
-  lv_color_t *buf = (lv_color_t *)heap_caps_malloc(bufBytes, MALLOC_CAP_SPIRAM);
-  if (!buf) buf = (lv_color_t *)heap_caps_malloc(bufBytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-  if (!buf) return cv;
-  lv_canvas_set_buffer(cv, buf, S, S, LV_IMG_CF_TRUE_COLOR_ALPHA);
-  lv_obj_set_style_radius(cv, max(2, S / 8), LV_PART_MAIN);
-  return cv;
+  lv_obj_t *box = lv_obj_create(parent);
+  lv_obj_remove_style_all(box);
+  lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+  // 汗珠要像预览页一样探出右上角一点，不能被自己裁掉
+  lv_obj_add_flag(box, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+  lv_obj_set_size(box, S, S);
+  lv_obj_set_style_radius(box, max(2, S / 8), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(box, lv565(FACE_BG), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(box, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_border_width(box, 1, LV_PART_MAIN);
+  lv_obj_set_style_border_color(box, lv565(FACE_BORDER), LV_PART_MAIN);
+  lv_obj_set_style_border_opa(box, LV_OPA_COVER, LV_PART_MAIN);
+  // 缩放/旋转动画都围着中心转
+  lv_obj_set_style_transform_pivot_x(box, LV_PCT(50), LV_PART_MAIN);
+  lv_obj_set_style_transform_pivot_y(box, LV_PCT(50), LV_PART_MAIN);
+
+  lv_obj_t *lbl = lv_label_create(box);
+  lv_obj_set_style_text_font(lbl, faceFont(S), LV_PART_MAIN);
+  lv_obj_set_style_text_color(lbl, lv565(FACE_IDLE), LV_PART_MAIN);
+  lv_label_set_text(lbl, "yoy");
+  lv_obj_center(lbl);
+
+  // 冒汗档右上角的汗珠（预览页 .face::after 的 💧），平时隐藏
+  lv_obj_t *drop = lv_obj_create(box);
+  lv_obj_remove_style_all(drop);
+  int dr = max(3, S / 7);
+  lv_obj_set_size(drop, dr, dr);
+  lv_obj_set_style_radius(drop, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(drop, lv565(DROP), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(drop, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_align(drop, LV_ALIGN_TOP_RIGHT, dr / 3, -dr / 3);
+  lv_obj_add_flag(drop, LV_OBJ_FLAG_HIDDEN);
+
+  for (FaceSlot &s : slots)
+    if (!s.box) {
+      s = FaceSlot{};
+      s.box = box; s.lbl = lbl; s.drop = drop;
+      strcpy(s.mood, "sleep");
+      break;
+    }
+  lv_obj_add_event_cb(box, faceDelCb, LV_EVENT_DELETE, nullptr);
+  if (!letterTimer) letterTimer = lv_timer_create(letterTick, 550, nullptr);
+  return box;
 }
 
 void faceUpdate(lv_obj_t *cv, const char *mood, bool working, uint16_t brand, uint32_t idx) {
+  (void)idx;  // 字母帧改由内部 550ms 定时器推进，不再跟 daemon 推送节拍
   if (!cv) return;
-  lv_img_dsc_t *dsc = lv_canvas_get_img(cv);
-  if (!dsc || !dsc->data) return;
-  int S = dsc->header.w;
-  String m(mood ? mood : "sleep");
-  bool err = (m == "error");
+  FaceSlot *sp = nullptr;
+  for (FaceSlot &s : slots)
+    if (s.box == cv) { sp = &s; break; }
+  if (!sp) return;
+  FaceSlot &s = *sp;
 
-  uint16_t fc     = err ? DANGER : (working ? brand : FACE_IDLE);
-  uint16_t border = err ? DANGER : (working ? brand : FACE_BORDER);
-  lv_color_t col = lv565(fc);
+  snprintf(s.mood, sizeof(s.mood), "%s", mood ? mood : "sleep");
+  s.working = working;
+  String m(s.mood);
+  bool err   = (m == "error");
+  bool sweat = (m == "sweat");
 
-  // 1) 底
-  lv_canvas_fill_bg(cv, lv_color_black(), LV_OPA_TRANSP);
-  lv_draw_rect_dsc_t box; lv_draw_rect_dsc_init(&box);
-  box.bg_color = lv565(FACE_BG); box.bg_opa = LV_OPA_COVER;
-  box.radius = max(2, S / 8);
-  box.border_width = working ? 2 : 1;
-  box.border_color = lv565(border); box.border_opa = LV_OPA_COVER;
-  lv_canvas_draw_rect(cv, 0, 0, S, S, &box);
+  lv_label_set_text(s.lbl, textFor(s.mood, letterFrame));
 
-  // 2) 特征
-  int eyeR = max(1, S / 11);
-  int elx = S * 32 / 100, erx = S * 68 / 100, ey = S * 40 / 100;
-  int mcx = S / 2, my = S * 62 / 100, mr = max(2, S * 16 / 100);
-  int arcW = max(1, S / 28);
+  // 冒汗、报错整脸变红（同预览页 --danger），工作用品牌色，睡眠暗淡
+  uint16_t fc     = (err || sweat) ? DANGER : (working ? brand : FACE_IDLE);
+  uint16_t border = (err || sweat) ? DANGER : (working ? brand : FACE_BORDER);
+  lv_obj_set_style_text_color(s.lbl, lv565(fc), LV_PART_MAIN);
+  lv_obj_set_style_border_color(cv, lv565(border), LV_PART_MAIN);
+  lv_obj_set_style_border_width(cv, (working || err || sweat) ? 2 : 1, LV_PART_MAIN);
 
-  if (err) {
-    for (int i = 0; i < 2; i++) {
-      int ex = i ? erx : elx;
-      faceLine(cv, ex - eyeR, ey - eyeR, ex + eyeR, ey + eyeR, col);
-      faceLine(cv, ex - eyeR, ey + eyeR, ex + eyeR, ey - eyeR, col);
-    }
-    faceLine(cv, mcx - mr / 2, my, mcx - mr / 2 + mr, my, col);
-  } else if (m == "sleep") {
-    faceLine(cv, elx - eyeR, ey, elx + eyeR, ey, col);
-    faceLine(cv, erx - eyeR, ey, erx + eyeR, ey, col);
-    faceLine(cv, mcx - mr / 2, my, mcx - mr / 2 + mr, my, col);
-  } else if (m == "sweat") {
-    faceDot(cv, elx, ey, eyeR, col);
-    faceDot(cv, erx, ey, eyeR, col);
-    faceArc(cv, mcx, my + mr, mr, 180, 360, arcW, col);
-    int dx = S * 84 / 100, dy = S * 22 / 100, dr = max(2, S * 9 / 100);
-    faceDot(cv, dx, dy, dr, lv565(DROP));
-    lv_point_t tri[3] = {{(lv_coord_t)(dx - dr), (lv_coord_t)dy},
-                         {(lv_coord_t)(dx + dr), (lv_coord_t)dy},
-                         {(lv_coord_t)dx, (lv_coord_t)(dy - dr * 2)}};
-    lv_draw_rect_dsc_t td; lv_draw_rect_dsc_init(&td);
-    td.bg_color = lv565(DROP); td.bg_opa = LV_OPA_COVER;
-    lv_canvas_draw_polygon(cv, tri, 3, &td);
-  } else {
-    bool big = (idx % 4 == 3);
-    faceDot(cv, elx, ey, eyeR, col);
-    faceDot(cv, erx, ey, eyeR, col);
-    if (big) {
-      faceArc(cv, elx, ey, eyeR + 1, 0, 360, 1, col);
-      faceArc(cv, erx, ey, eyeR + 1, 0, 360, 1, col);
-    }
-    faceArc(cv, mcx, my, mr, 0, 180, arcW, col);
-    if (idx % 4 == 1) faceDot(cv, mcx, my + mr / 3, max(1, mr / 3), col);
-  }
+  if (sweat) lv_obj_clear_flag(s.drop, LV_OBJ_FLAG_HIDDEN);
+  else       lv_obj_add_flag(s.drop, LV_OBJ_FLAG_HIDDEN);
 
-  // 3) 发光边框
-  bool glow = working || err;
-  lv_color_t gc = lv565(border);
+  // 发光边框（工作/冒汗/报错）
+  int S = lv_obj_get_style_width(cv, LV_PART_MAIN);
+  bool glow = working || err || sweat;
   lv_obj_set_style_shadow_width(cv, glow ? max(6, S / 6) : 0, LV_PART_MAIN);
   lv_obj_set_style_shadow_spread(cv, 0, LV_PART_MAIN);
-  lv_obj_set_style_shadow_color(cv, gc, LV_PART_MAIN);
+  lv_obj_set_style_shadow_color(cv, lv565(border), LV_PART_MAIN);
   lv_obj_set_style_shadow_opa(cv, glow ? LV_OPA_60 : LV_OPA_TRANSP, LV_PART_MAIN);
 
-  lv_obj_invalidate(cv);
+  // mood / working 变了才重配动画，别每帧从头播
+  if (m != s.applied || working != s.appliedWorking) {
+    animApply(s);
+    snprintf(s.applied, sizeof(s.applied), "%s", s.mood);
+    s.appliedWorking = working;
+  }
 }
 
 #if FACE_DEMO
@@ -121,7 +233,7 @@ void faceDemo(lv_obj_t *parent) {
   const char *moods[4] = {"work", "sleep", "sweat", "error"};
   for (int i = 0; i < 4; i++) {
     lv_obj_t *f = faceCreate(row, 48);
-    faceUpdate(f, moods[i], /*working=*/i == 0, CLA, /*idx=*/3);
+    faceUpdate(f, moods[i], /*working=*/i == 0, CLA, /*idx=*/0);
   }
 }
 #endif

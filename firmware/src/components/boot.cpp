@@ -23,7 +23,7 @@ static void bootPump(uint32_t startMs, uint32_t untilMs) {
 void playBoot() {
   uint32_t t0 = millis();
 
-  // 挂在顶层且建得最晚，压在灯阱格栅/横幅之上（同预览页 .boot z7 最顶）
+  // 挂在顶层且建得最晚，确保开机动画覆盖横幅等常驻叠加层。
   lv_obj_t *ov = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(ov);
   lv_obj_set_size(ov, LV_PCT(100), LV_PCT(100));

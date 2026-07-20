@@ -5,18 +5,19 @@
 // 字体用同款 Press Start 2P（src/fonts/lv_font_press_start_*.c），字母帧与
 // 预览页 MOOD_FRAMES / CHAT_FRAMES、sim_cube.py 的 ROBOT_FACES / CHAT_FACES
 // 一一对应；预览页的 CSS 动画在这里逐条翻译成 lv_anim：
-//   工作 faceWork 1.2s 呼吸缩放 / 睡眠 faceSleep 2.8s 打盹变暗 /
+//   工作 faceWork 呼吸缩放 + 轻摆 / 睡眠 faceSleep 打盹变暗 + 飘 z /
 //   冒汗 faceSweat 0.3s 抖动 + drip 1.2s 汗珠滴落 / 报错 faceError 0.5s 硬切闪烁 /
-//   佑伊 chatListen 1.5s 轻呼吸 / chatThink 1s 摇头 / chatSpeak 0.8s 说话缩放。
+//   佑伊 chatListen 1.5s 轻呼吸 / chatThink 1s 摇头 + 问号 / chatSpeak 0.8s 说话缩放。
 // 字母帧轮播（YOY⇄YoY）由内部 550ms 定时器推进，同预览页节拍，
 // 不再受 daemon 每秒一帧的推送节拍限制。
 
 // ---- 每张脸的运行状态：faceUpdate 只登记，动效由定时器 + lv_anim 驱动 ----
 struct FaceSlot {
-  lv_obj_t *box, *lbl, *drop;   // box 为空 = 槽位空闲
-  char mood[10];                // work/sleep/sweat/error/listen/think/speak
+  lv_obj_t *box, *lbl, *drop, *effectGlyph;  // box 为空；effectGlyph 显示 z / ?
+  char mood[10];                // 页面状态 + 开机专用 rub/awake/smile
   char applied[10];             // 动画已按此 mood 配置，避免每帧重启
   bool working, appliedWorking;
+  int slotIndex, zRise, zBaseZoom;
 };
 // 总览 4 + 对话 1 + 开机 1，留点余量
 static FaceSlot slots[8] = {};
@@ -38,6 +39,9 @@ static const char *textFor(const char *mood, uint32_t frame) {
   if (m == "error")  return "YxY";
   if (m == "sweat")  return "Y0Y";
   if (m == "sleep")  return "yoy";
+  if (m == "rub")    return "y0y";
+  if (m == "awake")  return "YOY";
+  if (m == "smile")  return "YoY";
   if (m == "listen") return "Y\xC2\xB7Y";   // 与预览页同款 Y·Y
   if (m == "think")  return "Y~Y";
   if (m == "speak")  return SPEAK[frame % 2];
@@ -50,6 +54,19 @@ static void animAngle(void *var, int32_t v) { lv_obj_set_style_transform_angle((
 static void animTx(void *var, int32_t v)    { lv_obj_set_style_translate_x((lv_obj_t *)var, v, LV_PART_MAIN); }
 static void animTy(void *var, int32_t v)    { lv_obj_set_style_translate_y((lv_obj_t *)var, v, LV_PART_MAIN); }
 static void animOpa(void *var, int32_t v)   { lv_obj_set_style_opa((lv_obj_t *)var, (lv_opa_t)v, LV_PART_MAIN); }
+
+// 睡眠 z 单向上飘，末尾透明后瞬间复位；slotIndex 负责让多张脸错开节拍。
+static void animSleepZ(void *var, int32_t v) {
+  FaceSlot &s = *(FaceSlot *)var;
+  if (!s.effectGlyph) return;
+  lv_obj_set_style_translate_y(s.effectGlyph, -(s.zRise * v / 1000), LV_PART_MAIN);
+  lv_obj_set_style_transform_zoom(s.effectGlyph,
+      s.zBaseZoom + (26 * v / 1000), LV_PART_MAIN);
+  lv_opa_t opa = LV_OPA_COVER;
+  if (v < 200) opa = (lv_opa_t)(LV_OPA_COVER * v / 200);
+  else if (v > 800) opa = (lv_opa_t)(LV_OPA_COVER * (1000 - v) / 200);
+  lv_obj_set_style_opa(s.effectGlyph, opa, LV_PART_MAIN);
+}
 
 // 往返循环动画：v0→v1 用 ms 毫秒，再原路返回，无限重复
 static void animLoop(lv_obj_t *obj, lv_anim_exec_xcb_t cb, int32_t v0, int32_t v1,
@@ -66,16 +83,27 @@ static void animLoop(lv_obj_t *obj, lv_anim_exec_xcb_t cb, int32_t v0, int32_t v
   lv_anim_start(&a);
 }
 
-static void animKill(FaceSlot &s) {
+static void animStop(FaceSlot &s) {
+  lv_anim_del(&s, animSleepZ);
   lv_anim_del(s.box, nullptr);
   lv_anim_del(s.lbl, nullptr);
   lv_anim_del(s.drop, nullptr);
+  lv_anim_del(s.effectGlyph, nullptr);
+}
+
+static void animKill(FaceSlot &s) {
+  animStop(s);
   lv_obj_set_style_transform_zoom(s.box, 256, LV_PART_MAIN);
   lv_obj_set_style_transform_angle(s.box, 0, LV_PART_MAIN);
   lv_obj_set_style_translate_x(s.box, 0, LV_PART_MAIN);
   lv_obj_set_style_opa(s.lbl, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_set_style_translate_y(s.drop, 0, LV_PART_MAIN);
   lv_obj_set_style_opa(s.drop, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_transform_angle(s.effectGlyph, 0, LV_PART_MAIN);
+  lv_obj_set_style_transform_zoom(s.effectGlyph, 256, LV_PART_MAIN);
+  lv_obj_set_style_translate_y(s.effectGlyph, 0, LV_PART_MAIN);
+  lv_obj_set_style_opa(s.effectGlyph, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_add_flag(s.effectGlyph, LV_OBJ_FLAG_HIDDEN);
 }
 
 // mood 或 working 变化时重配动画，参数逐条对应预览页的 @keyframes
@@ -92,21 +120,42 @@ static void animApply(FaceSlot &s) {
     // faceError .5s steps 硬切闪烁
     animLoop(s.lbl, animOpa, LV_OPA_COVER, LV_OPA_20, 250, lv_anim_path_step);
   } else if (m == "sleep") {
-    // faceSleep 2.8s 打盹：缩到 0.96 + 字母 70%→50% 透明呼吸
+    // faceSleep 2.8s 打盹 + 2.4s 飘 z；所有尺寸显示，按槽位错开 300ms
     animLoop(s.box, animZoom, 256, 246, 1400);
     animLoop(s.lbl, animOpa, LV_OPA_70, LV_OPA_50, 1400);
+    lv_label_set_text(s.effectGlyph, "z");
+    lv_obj_set_style_text_color(s.effectGlyph, lv565(FACE_IDLE), LV_PART_MAIN);
+    lv_obj_set_style_transform_zoom(s.effectGlyph, s.zBaseZoom, LV_PART_MAIN);
+    lv_obj_set_style_opa(s.effectGlyph, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_clear_flag(s.effectGlyph, LV_OBJ_FLAG_HIDDEN);
+    lv_anim_t z;
+    lv_anim_init(&z);
+    lv_anim_set_var(&z, &s);
+    lv_anim_set_exec_cb(&z, animSleepZ);
+    lv_anim_set_values(&z, 0, 1000);
+    lv_anim_set_time(&z, 2400);
+    lv_anim_set_delay(&z, (uint32_t)s.slotIndex * 300);
+    lv_anim_set_repeat_count(&z, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_set_path_cb(&z, lv_anim_path_linear);
+    lv_anim_start(&z);
   } else if (m == "listen") {
     // chatListen 1.5s 轻呼吸（缩到 0.95）
     animLoop(s.box, animZoom, 256, 243, 750);
   } else if (m == "think") {
-    // chatThink 1s 左右摇头（±3°）
+    // chatThink 1s 左右摇头（±3°）+ 右上角旋转问号（峰值约 1.1 倍）
     animLoop(s.box, animAngle, -30, 30, 500);
+    lv_label_set_text(s.effectGlyph, "?");
+    lv_obj_set_style_text_color(s.effectGlyph, lv565(CHATC), LV_PART_MAIN);
+    lv_obj_clear_flag(s.effectGlyph, LV_OBJ_FLAG_HIDDEN);
+    animLoop(s.effectGlyph, animAngle, 0, 300, 500);
+    animLoop(s.effectGlyph, animZoom, 256, 282, 500);
   } else if (m == "speak") {
     // chatSpeak .8s 说话缩放（1→1.1）
     animLoop(s.box, animZoom, 256, 282, 400);
   } else if (s.working) {
-    // faceWork 1.2s 呼吸缩放（1→1.04）
+    // faceWork 呼吸缩放（1→1.04）+ 克制的 ±1° 左右摆动
     animLoop(s.box, animZoom, 256, 266, 600);
+    animLoop(s.box, animAngle, -10, 10, 800);
   }
 }
 
@@ -126,9 +175,7 @@ static void faceDelCb(lv_event_t *e) {
   for (FaceSlot &s : slots)
     if (s.box == obj) {
       // 先杀动画再放槽位，避免动画回调摸到已删除的对象
-      lv_anim_del(s.box, nullptr);
-      lv_anim_del(s.lbl, nullptr);
-      lv_anim_del(s.drop, nullptr);
+      animStop(s);
       s.box = nullptr;
     }
 }
@@ -167,13 +214,27 @@ lv_obj_t *faceCreate(lv_obj_t *parent, int S) {
   lv_obj_align(drop, LV_ALIGN_TOP_RIGHT, dr / 3, -dr / 3);
   lv_obj_add_flag(drop, LV_OBJ_FLAG_HIDDEN);
 
-  for (FaceSlot &s : slots)
+  lv_obj_t *effectGlyph = lv_label_create(box);
+  lv_obj_set_style_text_font(effectGlyph, &lv_font_montserrat_10, LV_PART_MAIN);
+  lv_obj_set_style_text_color(effectGlyph, lv565(FACE_IDLE), LV_PART_MAIN);
+  lv_obj_set_style_transform_pivot_x(effectGlyph, LV_PCT(50), LV_PART_MAIN);
+  lv_obj_set_style_transform_pivot_y(effectGlyph, LV_PCT(50), LV_PART_MAIN);
+  lv_label_set_text(effectGlyph, "");
+  lv_obj_align(effectGlyph, LV_ALIGN_TOP_RIGHT, max(2, S / 12), -max(2, S / 12));
+  lv_obj_add_flag(effectGlyph, LV_OBJ_FLAG_HIDDEN);
+
+  for (int i = 0; i < (int)(sizeof(slots) / sizeof(slots[0])); i++) {
+    FaceSlot &s = slots[i];
     if (!s.box) {
       s = FaceSlot{};
-      s.box = box; s.lbl = lbl; s.drop = drop;
+      s.box = box; s.lbl = lbl; s.drop = drop; s.effectGlyph = effectGlyph;
+      s.slotIndex = i;
+      s.zRise = S >= 44 ? 10 : (S >= 34 ? 7 : 5);
+      s.zBaseZoom = S >= 44 ? 307 : (S >= 34 ? 205 : 154);  // 10px 字体约取 12/8/6px
       strcpy(s.mood, "sleep");
       break;
     }
+  }
   lv_obj_add_event_cb(box, faceDelCb, LV_EVENT_DELETE, nullptr);
   if (!letterTimer) letterTimer = lv_timer_create(letterTick, 550, nullptr);
   return box;

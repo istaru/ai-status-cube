@@ -47,7 +47,7 @@ void playBoot() {
   lv_label_set_text(logo, "YOY");
 
   lv_obj_t *face = faceCreate(ov, 48);
-  faceUpdate(face, "sleep", false, CLA, 0);
+  faceUpdate(face, "rub", false, CLA, 0);
 
   lv_obj_t *msg = lv_label_create(ov);
   lv_obj_set_style_text_font(msg, &lv_font_noto_sc_12, LV_PART_MAIN);
@@ -73,9 +73,11 @@ void playBoot() {
   lv_anim_start(&z);
 
   bootPump(t0, 500);
-  faceUpdate(face, "work", true, CLA, 0);
+  faceUpdate(face, "sleep", false, CLA, 0);
   bootPump(t0, 1000);
-  faceUpdate(face, "work", true, CLA, 3);
+  faceUpdate(face, "awake", true, CLA, 0);
+  bootPump(t0, 1500);
+  faceUpdate(face, "smile", true, CLA, 0);
   lv_label_set_text(msg, BOOT_EGG ? "1024 程序员节快乐！" : "你好！");
 
   bootPump(t0, 2300);

@@ -20,12 +20,17 @@ JSON 状态帧，渲染三页面 + 全局天气/系统状态栏/叠加层 + 开�
     state_frame_render_adapter.* — 状态帧 → LVGL 各页面更新的适配器
     state_frame_types.h   — 状态帧域类型（页面/覆盖层共享）
     temporary_browsing.*  — 按键时序、临时页面、超时与打断的最终页面选择
+    ota.h/.cpp            — OTA 在线升级客户端（下载/校验/回滚/黑名单，ADR-0005）
+    ota_offer.h           — 待升级固件的描述（状态帧解析端与下载端共用的值类型，
+                            不依赖 Arduino.h，故可进主机端测试）
     text_view_string.h    — 帧文本视图工具
     portal_page.h         — 配网页 HTML（编译期由 tools/gen_portal_page.py 生成，勿手改）
     pages/
       page_overview.h/.cpp — 总览页田字格
       page_saver.h/.cpp    — 屏保页（星星呼吸 + 睡眠机器人）
       page_chat.h/.cpp     — 对话字幕页（佑伊三态 + 滚动字幕）
+      page_ota.h/.cpp      — 升级页（进度条 + 「别拔电」/ 失败态，全屏接管）
+      page_arbiter.h/.cpp  — 页面仲裁：升级页 > 等待页 > 浏览页的优先级（纯函数）
       page_id.h            — 页面标识（临时浏览与 LVGL adapter 共用）
     components/
       face.h/.cpp          — YOY 字母脸组件（faceCreate/faceUpdate，像素字体 + lv_anim）
@@ -50,7 +55,8 @@ JSON 状态帧，渲染三页面 + 全局天气/系统状态栏/叠加层 + 开�
 - **UI 框架**：LVGL v8（Flex/Grid 布局），所有页面在 `buildUi()` 中一次性创建，
   运行时只更新控件属性，不创建/销毁控件
 - **页面路由**：`showPage()` 切换当前可见页面，隐藏其余；daemon 断连 30 秒自动切
-  到等待页
+  到等待页。「该显示哪一页」由 `pages/page_arbiter.h` 单独裁决（升级页 > 等待页 >
+  临时浏览/自动展示决出的页），`loop()` 每轮只切一次页
 - **连接管线**：后台 FreeRTOS 任务负责 WiFi → UDP 发现 → TCP 收帧，只向主循环
   交付最新的完整状态帧；30 秒没有有效帧会主动断开沉默 TCP 并重新发现；
 - **渲染管线**：主循环反序列化 JSON 并反馈连接健康 → `applyFrame()` 路由到
@@ -65,6 +71,7 @@ JSON 状态帧，渲染三页面 + 全局天气/系统状态栏/叠加层 + 开�
 | 对话页 | `page_chat` | 语音对话字幕 + 佑伊三态表情 |
 | 屏保页 | `page_saver` | 夜间星星闪烁 + 睡眠机器人 + 小字时间 |
 | 等待页 | `lvgl_setup`（内联） | daemon 断连/未就绪时的回退画面 |
+| 升级页 | `page_ota` | OTA 下载进度 + 「别拔电」；失败态交代原因后自动放行 |
 
 ### 组件
 

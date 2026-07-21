@@ -15,6 +15,7 @@
 #include "state_frame_render_adapter.h"
 #include "network/wifi_provisioning.h"
 #include "ota.h"
+#include "pages/page_arbiter.h"
 #include "pages/page_ota.h"
 
 #define ANY_DEMO (LEDBAR_DEMO || FACE_DEMO || OVERVIEW_DEMO || CHAT_DEMO || \
@@ -37,6 +38,10 @@ static bool bootFrameAccepted = false;
 static uint8_t bootDateMonth = 0;
 static uint8_t bootDateDay = 0;
 
+// 待发起的升级：帧里带 firmware 字段时只记在这儿，不当场开下载。理由见 serviceOta()
+static bool otaPending = false;
+static OtaOffer otaPendingOffer;
+
 // 收一帧并消费掉。setup() 的开机定格与 loop() 共用这一段：定格期间收到的首帧
 // 必须当场渲染进页面，幕布掀开时背后才是完整画面，不会闪一下空页。
 static ConnectionPhase pumpFrame(uint32_t nowMs) {
@@ -53,13 +58,8 @@ static ConnectionPhase pumpFrame(uint32_t nowMs) {
 
   automaticPage = result.automaticPage;
   if (result.hasFirmware) {
-    OtaOffer offer;
-    offer.sha256 = result.firmwareSha;
-    offer.version = result.firmwareVersion;
-    offer.size = result.firmwareSize;
-    offer.port = result.firmwarePort;
-    offer.path = result.firmwarePath;
-    otaOffer(offer);
+    otaPendingOffer = result.firmware;  // 自带存储，出了 consume() 依然有效
+    otaPending = true;
   }
   if (bootHolding) {
     // 这里不能直接调 bootNoteDate：它补播彩蛋时自己也要阻塞放一遍开机动画，
@@ -82,6 +82,30 @@ static ConnectionPhase pumpFrame(uint32_t nowMs) {
 static bool bootShouldRelease() {
   pumpFrame(millis());
   return bootFrameAccepted || provisioningRequested();
+}
+
+// 把暂存的 offer 真正发起。必须单独一步、且只在这两个地方调（开机动画收尾之后、
+// loop() 里），不能塞回 pumpFrame()：otaOffer() 一旦决定升就阻塞到装完，而
+// pumpFrame() 在开机定格期间也会跑——那时开机动画的幕布还挂在 lv_layer_top()
+// 上盖着整屏，升级页画得再对也一个像素都看不见，用户只会看到 YOY 字标定住
+// 几十秒然后设备自己重启。等幕布撤了再发起，升级页才真的接管得到屏幕。
+static void serviceOta() {
+  if (!otaPending) return;
+  otaPending = false;
+  otaOffer(otaPendingOffer);  // 要不要升由它自己判；真开下载时回调 uiHook 接管屏幕
+}
+
+// 等待页上那行「为什么还没画面」。源码里一律写 \x 转义而不是直接落中文字面量，
+// 与固件其余各处保持一致（见 ota.cpp / page_ota.cpp）。
+static const char *connectionReasonText(ConnectionPhase connection) {
+  switch (connection) {
+    case ConnectionPhase::ConnectingWifi:
+      return "\xE8\xBF\x9E\xE6\x8E\xA5 WiFi";  // 连接 WiFi
+    case ConnectionPhase::WaitingData:
+      return "\xE7\xAD\x89\xE5\xBE\x85\xE6\x95\xB0\xE6\x8D\xAE";  // 等待数据
+    default:
+      return "\xE5\xAF\xBB\xE6\x89\xBE\xE9\x87\x87\xE9\x9B\x86\xE5\x99\xA8";  // 寻找采集器
+  }
 }
 
 static void handleButtonEvent(ButtonEvent event) {
@@ -130,8 +154,12 @@ void setup() {
 
   // 先起网再放动画：开机动画的定格阶段就是在等采集器首帧，两件事并成一件。
   connectionStart();
-  // 下载阻塞几十秒，期间靠这个泵让升级页继续动
-  otaSetProgressPump([]() { otaPageUpdate(); lv_timer_handler(); });
+#if !ANY_DEMO
+  // 升级期间屏幕归 ota 管：它决定什么时候接管（下载一开始就接管，不等下一轮
+  // loop）、什么时候刷新。切页放在钩子里而不是 loop 的轮询里，是因为下载整段
+  // 阻塞在 otaOffer() 内，loop 那时根本转不到。
+  otaSetUiHook([]() { showPage(PG_OTA); otaPageUpdate(); lv_timer_handler(); });
+#endif
   uint32_t bootStartMs = millis();
   bootHolding = true;
   playBootFromLastSeenDate(bootShouldRelease, kBootHoldCapMs);
@@ -141,6 +169,8 @@ void setup() {
                 (unsigned long)(millis() - bootStartMs),
                 bootFrameAccepted ? "已到" : "未到（超时或转配网，落回等待页）");
   bootNoteDate(bootDateMonth, bootDateDay);  // 押后的彩蛋补播（没帧则是 0，直接返回）
+  // 幕布已撤，屏幕空出来了——开机首帧就带新固件的话，这才是发得起下载的时刻
+  serviceOta();
 }
 
 void loop() {
@@ -151,38 +181,40 @@ void loop() {
   uint32_t nowMs = millis();
   otaTick(nowMs, connectionIp().length() > 0);
   ConnectionPhase connection = pumpFrame(nowMs);
+  serviceOta();
 #if !ANY_DEMO
-  // 升级页压过一切，包括等待页：这几十秒里唯一该看到的就是进度和「别拔电」。
-  // 失败态也走这里，停留几秒后 otaTick 会自己放行回正常页面。
-  if (otaPhase() != OtaPhase::Idle) {
-    showPage(PG_OTA);
-    otaPageUpdate();
-    lv_timer_handler();
-    delay(5);
-    return;
+  bool otaActive = otaPhase() != OtaPhase::Idle;
+
+  // 升级期间不采按钮：屏幕已经归升级页，这几十秒里按出来的页没地方去，
+  // 攒进临时浏览的状态机里只会等升级完再莫名其妙地弹出来。
+  BrowseOutput display{curPage, ButtonEvent::None};
+  if (!otaActive) {
+    BrowseInterrupt interrupt = connection != ConnectionPhase::Healthy
+        ? BrowseInterrupt::Connection
+        : automaticPage == PG_CHAT ? BrowseInterrupt::Chat : BrowseInterrupt::None;
+    display = temporaryBrowsing.update({
+        nowMs, digitalRead(PIN_BUTTON) == LOW, automaticPage, interrupt});
+    handleButtonEvent(display.event);
   }
-  if (connection != ConnectionPhase::Healthy) {
+
+  // 先裁决该显示哪一页，再按结果备料，最后只切一次页。优先级本身住在
+  // pages/page_arbiter.h，不再靠这里的书写顺序表达。
+  PageId page = arbitratePage({otaActive, connection == ConnectionPhase::Healthy,
+                               display.page});
+  if (page == PG_OTA) {
+    otaPageUpdate();
+  } else if (page == PG_WAIT) {
+    // 进等待页要先清掉常驻叠加层，免得失联后还挂着上一帧的天气和网速
     if (curPage != PG_WAIT) {
       overlaysUpdate(OverlayFrame{});
       frameRenderer.renderStatus(SystemStatusFrame{});
       frameRenderer.renderWeather(WeatherStatusFrame{});
     }
-    showPage(PG_WAIT);
-    const char *reason = connection == ConnectionPhase::ConnectingWifi
-        ? "\xE8\xBF\x9E\xE6\x8E\xA5 WiFi"
-        : connection == ConnectionPhase::WaitingData
-        ? "\xE7\xAD\x89\xE5\xBE\x85\xE6\x95\xB0\xE6\x8D\xAE"
-        : "\xE5\xAF\xBB\xE6\x89\xBE\xE9\x87\x87\xE9\x9B\x86\xE5\x99\xA8";
     String ip = connectionIp();
-    waitingUpdate(reason, ip.length() ? ("IP " + ip).c_str() : "WiFi");
+    waitingUpdate(connectionReasonText(connection),
+                  ip.length() ? ("IP " + ip).c_str() : "WiFi");
   }
-  BrowseInterrupt interrupt = connection != ConnectionPhase::Healthy
-      ? BrowseInterrupt::Connection
-      : automaticPage == PG_CHAT ? BrowseInterrupt::Chat : BrowseInterrupt::None;
-  BrowseOutput display = temporaryBrowsing.update({
-      nowMs, digitalRead(PIN_BUTTON) == LOW, automaticPage, interrupt});
-  handleButtonEvent(display.event);
-  showPage(display.page);
+  showPage(page);
 #endif
   lv_timer_handler();
   delay(5);

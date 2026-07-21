@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include "ota_offer.h"
 #include "state_frame_types.h"
 
 enum class FrameRejectReason {
@@ -21,14 +22,10 @@ struct FrameConsumeResult {
   // 供开机彩蛋判断日期用——TextView 出了 consume() 就失效，所以这里存整数。
   uint8_t dateMonth = 0;
   uint8_t dateDay = 0;
-  // OTA（ADR-0005）：daemon 已发布固件的信息。这里整份拷贝而不是留 TextView，
-  // 理由同上面的月/日——下载要在 consume() 返回之后才发起，那时视图早失效了。
+  // OTA（ADR-0005）：daemon 已发布固件的信息。hasFirmware 为真时 firmware 可以
+  // 原样交给 otaOffer()，调用方不必再拆装一遍。自带存储的理由见 ota_offer.h。
   bool hasFirmware = false;
-  char firmwareSha[65] = {};
-  char firmwareVersion[33] = {};
-  char firmwarePath[40] = {};
-  uint32_t firmwareSize = 0;
-  uint16_t firmwarePort = 0;
+  OtaOffer firmware;
 };
 
 class StateFrameRenderer {

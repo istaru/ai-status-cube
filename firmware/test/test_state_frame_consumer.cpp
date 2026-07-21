@@ -191,11 +191,11 @@ int main() {
   FrameConsumeResult good = consumer.consume(
       (base + sha + R"(","size":1799344,"version":"v0.1.0","port":8465,"path":"/firmware.bin"}})").c_str());
   assert(good.accepted && good.hasFirmware);
-  assert(std::string(good.firmwareSha) == sha);
-  assert(good.firmwareSize == 1799344);
-  assert(good.firmwarePort == 8465);
-  assert(std::string(good.firmwareVersion) == "v0.1.0");
-  assert(std::string(good.firmwarePath) == "/firmware.bin");
+  assert(std::string(good.firmware.sha256) == sha);
+  assert(good.firmware.size == 1799344);
+  assert(good.firmware.port == 8465);
+  assert(std::string(good.firmware.version) == "v0.1.0");
+  assert(std::string(good.firmware.path) == "/firmware.bin");
 
   // SHA 长度不对就当没收到：宁可不升，也不能拿半截摘要去校验一个 1.8MB 的写入
   FrameConsumeResult shortSha = consumer.consume(
@@ -204,6 +204,11 @@ int main() {
   FrameConsumeResult longSha = consumer.consume(
       (base + std::string(65, 'a') + R"(","size":100,"port":8465}})").c_str());
   assert(longSha.accepted && !longSha.hasFirmware);
+
+  // 长度对但不是十六进制也不成立：OtaOffer::valid() 认字符，不只数个数
+  FrameConsumeResult badHex = consumer.consume(
+      (base + std::string(64, 'z') + R"(","size":100,"port":8465}})").c_str());
+  assert(badHex.accepted && !badHex.hasFirmware);
 
   // size / port 缺失同样不成立——没有 size 就没法给 Update.begin() 定长度
   FrameConsumeResult noSize = consumer.consume(
@@ -217,5 +222,5 @@ int main() {
   FrameConsumeResult noPath = consumer.consume(
       (base + sha + R"(","size":100,"port":8465}})").c_str());
   assert(noPath.accepted && noPath.hasFirmware);
-  assert(std::string(noPath.firmwarePath) == "/firmware.bin");
+  assert(std::string(noPath.firmware.path) == "/firmware.bin");
 }

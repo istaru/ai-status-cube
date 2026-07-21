@@ -172,19 +172,21 @@ FrameConsumeResult StateFrameConsumer::consume(const char *rawFrame) {
   overlay.brightness = boundedPercent(root["brightness"], 100);
 
   // OTA：字段缺失或为 null 都表示 daemon 没发布过固件，直接跳过。
-  // SHA 必须是完整 64 位十六进制——长度不对就当没收到，宁可不升也不能瞎升。
+  // SHA 长度必须在拷贝之前验：sha256 缓冲正好 64+1，65 位的脏数据拷进去会被
+  // 截成看着合法的 64 位，之后 valid() 再也看不出来。宁可不升也不能瞎升。
   JsonObjectConst firmware = root["firmware"].as<JsonObjectConst>();
   const char *firmwareSha = firmware["sha256"] | "";
   if (!firmware.isNull() && strlen(firmwareSha) == 64 &&
       firmware["size"].is<uint32_t>() && firmware["port"].is<uint16_t>()) {
-    result.hasFirmware = true;
-    snprintf(result.firmwareSha, sizeof(result.firmwareSha), "%s", firmwareSha);
-    snprintf(result.firmwareVersion, sizeof(result.firmwareVersion), "%s",
-             firmware["version"] | "");
-    snprintf(result.firmwarePath, sizeof(result.firmwarePath), "%s",
-             firmware["path"] | "/firmware.bin");
-    result.firmwareSize = firmware["size"] | 0u;
-    result.firmwarePort = firmware["port"] | 0u;
+    OtaOffer &offer = result.firmware;
+    snprintf(offer.sha256, sizeof(offer.sha256), "%s", firmwareSha);
+    snprintf(offer.version, sizeof(offer.version), "%s", firmware["version"] | "");
+    snprintf(offer.path, sizeof(offer.path), "%s", firmware["path"] | "/firmware.bin");
+    offer.size = firmware["size"] | 0u;
+    offer.port = firmware["port"] | 0u;
+    // 成不成立由 OtaOffer 自己说了算，与 otaOffer() 那边同一套标准
+    result.hasFirmware = offer.valid();
+    if (!result.hasFirmware) offer = OtaOffer{};  // 不成立就别留半份数据
   }
 
   renderer_.renderOverview(overview);

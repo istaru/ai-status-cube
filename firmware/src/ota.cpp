@@ -36,7 +36,19 @@ String blacklistedThisBoot;
 String runningSha;               // 本机当前固件的 SHA（NVS 里记的）
 String blacklistSha;
 
-void (*progressPump)() = nullptr;
+void (*uiHook)() = nullptr;
+// 让屏幕跟上当前 phase。只在 phase 非 Idle 时调，钩子那头会据此接管到升级页。
+void pumpUi() {
+  if (uiHook) uiHook();
+}
+
+// 落定失败态。把「记原因」和「屏幕跟上」绑成一件事——下载路径上有六个失败出口，
+// 分开写迟早漏掉一个，那个出口就会卡在上一格进度上不动。
+void fail(const char *reason) {
+  phase = OtaPhase::Failed;
+  failReason = reason;
+  pumpUi();
+}
 // 失败页只停留这么久，之后回到正常页面——摆件还能用，不该被一屏红字扣住
 constexpr uint32_t kFailDisplayMs = 8000;
 uint32_t failedSinceMs = 0;
@@ -103,7 +115,7 @@ void report() {
 
 }  // namespace
 
-void otaSetProgressPump(void (*pump)()) { progressPump = pump; }
+void otaSetUiHook(void (*hook)()) { uiHook = hook; }
 
 void otaBoot() {
   bootMs = millis();
@@ -152,6 +164,8 @@ void otaBoot() {
 
   // 没跑在目标分区上 = 回滚了。计数、必要时拉黑。
   // 这段逻辑必须活在「旧固件」里：新固件可能开机即崩，根本没机会写任何东西。
+  // 这里不走 fail()：otaBoot() 在 lvglInit/buildUi 之前跑，没有屏幕可跟。
+  // 这一次的失败态由 loop() 接手显示，停留 kFailDisplayMs 后自行放行。
   rolledBack = true;
   phase = OtaPhase::Failed;
   failReason = "\xE6\x96\xB0\xE5\x9B\xBA\xE4\xBB\xB6\xE6\xB2\xA1\xE8\x83\xBD"
@@ -204,7 +218,7 @@ void otaTick(uint32_t nowMs, bool wifiConnected) {
 
 void otaOffer(const OtaOffer &offer) {
   if (phase == OtaPhase::Downloading) return;
-  if (!offer.sha256 || strlen(offer.sha256) != 64 || offer.size == 0) return;
+  if (!offer.valid()) return;
   if (pendingVerify && !markedValid) return;  // 自己还没站稳，先别折腾
 
   String sha(offer.sha256);
@@ -218,7 +232,7 @@ void otaOffer(const OtaOffer &offer) {
   if (!target) return;
 
   Serial.printf("[ota] 发现新固件 %s（%s，%u 字节），开始下载\n",
-                sha.substring(0, 12).c_str(), offer.version ? offer.version : "?",
+                sha.substring(0, 12).c_str(), offer.version[0] ? offer.version : "?",
                 (unsigned)offer.size);
 
   // 先记账再动手：万一新固件开机即崩，重启后靠这条记录才能判定失败并计数
@@ -229,29 +243,29 @@ void otaOffer(const OtaOffer &offer) {
 
   phase = OtaPhase::Downloading;
   progressPercent = 0;
+  // 先让升级页接管屏幕，再去连 HTTP：下面 begin/GET 就能阻塞好几秒，那几秒里
+  // 屏幕上得已经是「正在升级 0%」，而不是还停在总览页
+  pumpUi();
 
   String url = "http://" + daemon.toString() + ":" + String(offer.port) +
-               String(offer.path ? offer.path : "/firmware.bin");
+               String(offer.path[0] ? offer.path : "/firmware.bin");
   HTTPClient http;
   http.setTimeout(15000);
   if (!http.begin(url)) {
-    phase = OtaPhase::Failed;
-    failReason = "\xE8\xBF\x9E\xE4\xB8\x8D\xE4\xB8\x8A\xE9\x87\x87\xE9\x9B\x86\xE5\x99\xA8";  // 连不上采集器
+    fail("\xE8\xBF\x9E\xE4\xB8\x8D\xE4\xB8\x8A\xE9\x87\x87\xE9\x9B\x86\xE5\x99\xA8");  // 连不上采集器
     return;
   }
   int code = http.GET();
   if (code != HTTP_CODE_OK) {
     http.end();
-    phase = OtaPhase::Failed;
-    failReason = "\xE4\xB8\x8B\xE8\xBD\xBD\xE5\xA4\xB1\xE8\xB4\xA5";  // 下载失败
+    fail("\xE4\xB8\x8B\xE8\xBD\xBD\xE5\xA4\xB1\xE8\xB4\xA5");  // 下载失败
     Serial.printf("[ota] HTTP %d\n", code);
     return;
   }
 
   if (!Update.begin(offer.size)) {
     http.end();
-    phase = OtaPhase::Failed;
-    failReason = "\xE7\xA9\xBA\xE9\x97\xB4\xE4\xB8\x8D\xE8\xB6\xB3";  // 空间不足
+    fail("\xE7\xA9\xBA\xE9\x97\xB4\xE4\xB8\x8D\xE8\xB6\xB3");  // 空间不足
     return;
   }
 
@@ -280,7 +294,7 @@ void otaOffer(const OtaOffer &offer) {
     written += got;
     lastYield = millis();
     progressPercent = (int)((uint64_t)written * 100 / offer.size);
-    if (progressPump) progressPump();  // 升级页要动，不能整段卡死
+    pumpUi();  // 升级页要动，不能整段卡死
   }
 
   uint8_t digest[32];
@@ -290,23 +304,20 @@ void otaOffer(const OtaOffer &offer) {
 
   if (ioFailed || written != offer.size) {
     Update.abort();
-    phase = OtaPhase::Failed;
-    failReason = "\xE4\xB8\x8B\xE8\xBD\xBD\xE4\xB8\xAD\xE6\x96\xAD";  // 下载中断
+    fail("\xE4\xB8\x8B\xE8\xBD\xBD\xE4\xB8\xAD\xE6\x96\xAD");  // 下载中断
     Serial.printf("[ota] 下载中断，收到 %u/%u 字节\n", (unsigned)written, (unsigned)offer.size);
     return;
   }
 
   if (hex(digest, sizeof(digest)) != sha) {
     Update.abort();
-    phase = OtaPhase::Failed;
-    failReason = "\xE6\xA0\xA1\xE9\xAA\x8C\xE4\xB8\x8D\xE9\x80\x9A\xE8\xBF\x87";  // 校验不通过
+    fail("\xE6\xA0\xA1\xE9\xAA\x8C\xE4\xB8\x8D\xE9\x80\x9A\xE8\xBF\x87");  // 校验不通过
     Serial.println("[ota] SHA256 不匹配，已丢弃");
     return;
   }
 
   if (!Update.end(true)) {
-    phase = OtaPhase::Failed;
-    failReason = "\xE5\x86\x99\xE5\x85\xA5\xE5\xA4\xB1\xE8\xB4\xA5";  // 写入失败
+    fail("\xE5\x86\x99\xE5\x85\xA5\xE5\xA4\xB1\xE8\xB4\xA5");  // 写入失败
     Serial.printf("[ota] 写入失败：%s\n", Update.errorString());
     return;
   }

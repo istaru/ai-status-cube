@@ -21,29 +21,28 @@ int main() {
   {
     TemporaryBrowsing browsing;
     assert(update(browsing, 0, false).page == PG_OVERVIEW);
-    assert(click(browsing, 10).page == PG_CLOCK);
+    assert(click(browsing, 10).page == PG_SAVER);
     assert(click(browsing, 500).page == PG_OVERVIEW);
-    assert(click(browsing, 1000).page == PG_SYSTEM);
-    assert(click(browsing, 1500).page == PG_CLOCK);
+    assert(click(browsing, 1000).page == PG_SAVER);
 
-    assert(update(browsing, 5000, false, PG_SYSTEM).page == PG_CLOCK);
-    assert(update(browsing, 16871, false, PG_SYSTEM).page == PG_CLOCK);
-    assert(update(browsing, 16872, false, PG_SYSTEM).page == PG_SYSTEM);
+    assert(update(browsing, 5000, false, PG_OVERVIEW).page == PG_SAVER);
+    assert(update(browsing, 16371, false, PG_OVERVIEW).page == PG_SAVER);
+    assert(update(browsing, 16372, false, PG_OVERVIEW).page == PG_OVERVIEW);
   }
 
   {
     TemporaryBrowsing browsing;
-    assert(click(browsing, 10).page == PG_CLOCK);
-    assert(update(browsing, 500, true, PG_SYSTEM, BrowseInterrupt::Chat).page == PG_CHAT);
-    assert(update(browsing, 600, true, PG_SYSTEM, BrowseInterrupt::Connection).page == PG_WAIT);
-    assert(update(browsing, 700, true, PG_SYSTEM).page == PG_CLOCK);
-    update(browsing, 731, true, PG_SYSTEM);
-    update(browsing, 800, false, PG_SYSTEM);
-    update(browsing, 831, false, PG_SYSTEM);
-    BrowseOutput afterIgnoredClick = update(browsing, 1132, false, PG_SYSTEM);
-    assert(afterIgnoredClick.page == PG_CLOCK);
+    assert(click(browsing, 10).page == PG_SAVER);
+    assert(update(browsing, 500, true, PG_OVERVIEW, BrowseInterrupt::Chat).page == PG_CHAT);
+    assert(update(browsing, 600, true, PG_OVERVIEW, BrowseInterrupt::Connection).page == PG_WAIT);
+    assert(update(browsing, 700, true, PG_OVERVIEW).page == PG_SAVER);
+    update(browsing, 731, true, PG_OVERVIEW);
+    update(browsing, 800, false, PG_OVERVIEW);
+    update(browsing, 831, false, PG_OVERVIEW);
+    BrowseOutput afterIgnoredClick = update(browsing, 1132, false, PG_OVERVIEW);
+    assert(afterIgnoredClick.page == PG_SAVER);
     assert(afterIgnoredClick.event == ButtonEvent::None);
-    assert(update(browsing, 15382, false, PG_SYSTEM).page == PG_SYSTEM);
+    assert(update(browsing, 15382, false, PG_OVERVIEW).page == PG_OVERVIEW);
   }
 
   {

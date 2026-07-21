@@ -15,7 +15,6 @@ PUSH_INTERVAL = 1.0       # 向摆件推送状态的周期（秒）
 # ---- 状态判定 ----
 WORKING_WINDOW = 10.0     # 最近 N 秒内有数据更新 → 判定该会话「工作中」
 SESSION_EXPIRE = 30 * 60  # 会话超过 N 秒无更新 → 视为已关闭，从列表移除
-IDLE_TO_CLOCK = 5 * 60    # 所有工具空闲/未运行持续 N 秒 → 摆件切换到时钟页
 
 # ---- 表情（A8：机器人按 AI 状态换表情）----
 CTX_SWEAT_PCT = 80        # 上下文 ≥ N% → 机器人冒汗（与进度条变红同阈值）
@@ -33,9 +32,6 @@ NIGHT_END = 7             # 夜间结束（小时）
 BRIGHTNESS_DAY = 100      # 白天背光 %
 BRIGHTNESS_NIGHT = 25     # 夜间背光 %
 
-# ---- 屏保（A10）----
-SAVER_AT_NIGHT = True     # 夜间空闲时用呼吸屏保替代 时钟⇄系统 轮换
-
 # ---- 数据源路径（跨平台：Path.home() 在三平台上都正确）----
 CODEX_SESSIONS_DIR = Path.home() / ".codex" / "sessions"
 CODEX_SESSION_FRESH = 6 * 60 * 60  # 只把 N 秒内有改动的会话文件视为「可能开着」
@@ -44,12 +40,11 @@ GEMINI_TMP_DIR = Path.home() / ".gemini" / "tmp"        # Gemini CLI 每项目�
 GEMINI_SETTINGS = Path.home() / ".gemini" / "settings.json"  # 模型名从这里读
 GEMINI_SESSION_FRESH = 6 * 60 * 60
 
-# ---- 空闲页轮换与电量提醒 ----
-IDLE_PAGE_ROTATE = 15      # 空闲时 时钟页⇄系统页 的轮换周期（秒）
+# ---- 电量提醒 ----
 BATTERY_LOW = 20           # 电量 ≤ N% 且未接电 → 红色横幅「请充电」
 BATTERY_LOW_CLEAR = 25     # 电量回升到 N% 以上（或接电）→ 横幅消失（滞回，防抖动）
 
-# ---- 天气（只在时钟页显示）----
+# ---- 天气（所有页面共用左上角状态栏）----
 WEATHER_REFRESH = 15 * 60  # 天气刷新周期（秒）
 WEATHER_RETRY = 60         # 拉取失败后的重试间隔（秒）
 # 开代理时 IP 定位到的是代理出口城市；需要锁定真实位置时填 (纬度, 经度, "城市名")，
@@ -58,3 +53,12 @@ FIXED_LOCATION = None  # 或 (纬度, 经度, "城市名")
 
 # ---- 工具槽位（摆件总览页的格子，顺序即显示顺序）----
 TOOL_SLOTS = ["claude", "codex", "grok", "gemini"]
+
+# ---- OTA 在线升级（见 docs/adr/0005-OTA在线升级.md）----
+# 设备端口独立于 HTTP_INGEST_PORT：后者绑 127.0.0.1 只收本机 statusline 钩子，
+# 不该为了 OTA 把它暴露到局域网。这个绑 0.0.0.0，只提供 /firmware.bin 与 /device。
+HTTP_DEVICE_PORT = 8465
+# 已发布的固件放这儿。编译产物待在 .pio 里不算发布——必须显式跑 publish。
+FIRMWARE_DIST_DIR = Path(__file__).resolve().parents[1] / "dist"
+FIRMWARE_BUILD_PATH = (Path(__file__).resolve().parents[2]
+                       / "firmware" / ".pio" / "build" / "aicube" / "firmware.bin")

@@ -1,6 +1,7 @@
 #include "state_frame_consumer.h"
 
 #include <ArduinoJson.h>
+#include <ctype.h>
 #include <string.h>
 
 namespace {
@@ -17,8 +18,6 @@ size_t utf8Prefix(const char *value, size_t length, size_t limit) {
 bool pageFor(const char *value, PageId &page) {
   if (!value) return false;
   if (!strcmp(value, "overview")) page = PG_OVERVIEW;
-  else if (!strcmp(value, "clock")) page = PG_CLOCK;
-  else if (!strcmp(value, "system")) page = PG_SYSTEM;
   else if (!strcmp(value, "chat")) page = PG_CHAT;
   else if (!strcmp(value, "saver")) page = PG_SAVER;
   else return false;
@@ -28,6 +27,22 @@ bool pageFor(const char *value, PageId &page) {
 int boundedPercent(JsonVariantConst value, int fallback = 0) {
   int number = value.is<int>() ? value.as<int>() : fallback;
   return number < 0 ? 0 : number > 100 ? 100 : number;
+}
+
+// date_ascii 形如 "07-16 WED"：只认开头 "MM-DD"，认不出就留 0（调用方跳过）
+void parseMonthDay(TextView date, uint8_t &month, uint8_t &day) {
+  month = 0;
+  day = 0;
+  if (date.size < 5) return;
+  const char *s = date.data;
+  bool digits = isdigit((unsigned char)s[0]) && isdigit((unsigned char)s[1]) &&
+                isdigit((unsigned char)s[3]) && isdigit((unsigned char)s[4]);
+  if (!digits || s[2] != '-') return;
+  uint8_t m = (uint8_t)((s[0] - '0') * 10 + (s[1] - '0'));
+  uint8_t d = (uint8_t)((s[3] - '0') * 10 + (s[4] - '0'));
+  if (m < 1 || m > 12 || d < 1 || d > 31) return;
+  month = m;
+  day = d;
 }
 
 TextView limitedText(JsonVariantConst value, size_t limit, const char *field,
@@ -67,13 +82,18 @@ FrameConsumeResult StateFrameConsumer::consume(const char *rawFrame) {
     return result;
   }
 
-  TextView dateChinese = limitedText(root["date"], 128, "date", result, log_);
   TextView dateAscii = limitedText(root["date_ascii"], 128, "date_ascii", result, log_);
   TextView time = limitedText(root["time"], 128, "time", result, log_);
+  parseMonthDay(dateAscii, result.dateMonth, result.dateDay);
+
+  // 页脚（两页共用一枚）吃的是 date_full / time_full："2026-07-21 周二" +
+  // "00:41:23"。date_ascii 另供开机彩蛋解析月日，time 供屏保页小字时间。
+  FooterFrame footer;
+  footer.date = limitedText(root["date_full"], 128, "date_full", result, log_);
+  footer.time = limitedText(root["time_full"], 128, "time_full", result, log_);
 
   OverviewFrame overview;
-  overview.footerDate = dateAscii;
-  overview.footerTime = time;
+  overview.footer = footer;
   JsonArrayConst tools = root["tools"].as<JsonArrayConst>();
   overview.toolCount = tools.size() > kToolLimit ? kToolLimit : tools.size();
   if (tools.size() > kToolLimit) {
@@ -93,36 +113,37 @@ FrameConsumeResult StateFrameConsumer::consume(const char *rawFrame) {
     if (target.sessions < 1) target.sessions = 1;
   }
 
-  ClockFrame clock;
-  clock.dateChinese = dateChinese;
-  clock.dateAscii = dateAscii;
-  clock.time = time;
+  WeatherStatusFrame weatherStatus;
   JsonObjectConst weather = root["weather"].as<JsonObjectConst>();
-  clock.hasWeather = !weather.isNull();
-  if (clock.hasWeather) {
-    clock.weather.city = limitedText(weather["city"], 48, "weather.city", result, log_);
-    clock.weather.description = limitedText(weather["desc"], 48, "weather.desc", result, log_);
-    clock.weather.temperature = weather["temp"] | 0;
-    clock.weather.minimum = weather["tmin"] | 0;
-    clock.weather.maximum = weather["tmax"] | 0;
+  const char *weatherCity = weather["city"] | "";
+  const char *weatherDescription = weather["desc"] | "";
+  weatherStatus.available = !weather.isNull() && weather["city"].is<const char *>() &&
+      weather["desc"].is<const char *>() && weather["temp"].is<float>() &&
+      weather["tmin"].is<float>() && weather["tmax"].is<float>() &&
+      weatherCity[0] != '\0' && weatherDescription[0] != '\0';
+  if (weatherStatus.available) {
+    weatherStatus.weather.city = limitedText(weather["city"], 48, "weather.city", result, log_);
+    weatherStatus.weather.description = limitedText(weather["desc"], 48, "weather.desc", result, log_);
+    weatherStatus.weather.temperature = weather["temp"] | 0;
+    weatherStatus.weather.minimum = weather["tmin"] | 0;
+    weatherStatus.weather.maximum = weather["tmax"] | 0;
   }
 
-  SystemFrame system;
+  SystemStatusFrame system;
   JsonObjectConst systemJson = root["system"].as<JsonObjectConst>();
-  system.available = !systemJson.isNull();
-  system.footerDate = dateAscii;
-  system.footerTime = time;
+  // 不再看 system.battery：页眉已经不显示电量了，而台式机根本没有电池，
+  // 再把它当必要条件会让整条状态栏在台式机上永远不显示（2026-07-21）。
+  system.available = !systemJson.isNull() &&
+      systemJson["cpu"].is<float>() && systemJson["mem"].is<float>() &&
+      systemJson["down_kbps"].is<float>() && systemJson["up_kbps"].is<float>();
   if (system.available) {
     system.cpuPercent = boundedPercent(systemJson["cpu"]);
     system.memoryPercent = boundedPercent(systemJson["mem"]);
     system.downloadKbps = systemJson["down_kbps"] | 0.0f;
     system.uploadKbps = systemJson["up_kbps"] | 0.0f;
-    system.batteryPercent = boundedPercent(systemJson["battery"]["pct"]);
   }
 
   ChatFrame chat;
-  chat.footerDate = dateAscii;
-  chat.footerTime = time;
   JsonObjectConst chatJson = root["chat"].as<JsonObjectConst>();
   const char *chatState = chatJson["state"] | "listening";
   if (!strcmp(chatState, "thinking")) chat.state = ChatState::Thinking;
@@ -150,9 +171,25 @@ FrameConsumeResult StateFrameConsumer::consume(const char *rawFrame) {
   }
   overlay.brightness = boundedPercent(root["brightness"], 100);
 
+  // OTA：字段缺失或为 null 都表示 daemon 没发布过固件，直接跳过。
+  // SHA 必须是完整 64 位十六进制——长度不对就当没收到，宁可不升也不能瞎升。
+  JsonObjectConst firmware = root["firmware"].as<JsonObjectConst>();
+  const char *firmwareSha = firmware["sha256"] | "";
+  if (!firmware.isNull() && strlen(firmwareSha) == 64 &&
+      firmware["size"].is<uint32_t>() && firmware["port"].is<uint16_t>()) {
+    result.hasFirmware = true;
+    snprintf(result.firmwareSha, sizeof(result.firmwareSha), "%s", firmwareSha);
+    snprintf(result.firmwareVersion, sizeof(result.firmwareVersion), "%s",
+             firmware["version"] | "");
+    snprintf(result.firmwarePath, sizeof(result.firmwarePath), "%s",
+             firmware["path"] | "/firmware.bin");
+    result.firmwareSize = firmware["size"] | 0u;
+    result.firmwarePort = firmware["port"] | 0u;
+  }
+
   renderer_.renderOverview(overview);
-  renderer_.renderClock(clock);
-  renderer_.renderSystem(system);
+  renderer_.renderWeather(weatherStatus);
+  renderer_.renderStatus(system);
   renderer_.renderChat(chat);
   renderer_.renderSaver(time);
   renderer_.renderOverlay(overlay);

@@ -5,8 +5,8 @@
 class LvglStateFrameRenderer : public StateFrameRenderer {
  public:
   void renderOverview(const OverviewFrame &frame) override;
-  void renderClock(const ClockFrame &frame) override;
-  void renderSystem(const SystemFrame &frame) override;
+  void renderWeather(const WeatherStatusFrame &frame) override;
+  void renderStatus(const SystemStatusFrame &frame) override;
   void renderChat(const ChatFrame &frame) override;
   void renderSaver(TextView time) override;
   void renderOverlay(const OverlayFrame &frame) override;

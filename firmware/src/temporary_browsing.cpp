@@ -5,7 +5,7 @@ constexpr uint32_t kDebounceMs = 30;
 constexpr uint32_t kMultiClickMs = 300;
 constexpr uint32_t kBrowseTimeoutMs = 15000;
 constexpr uint32_t kLongPressMs = 1000;
-constexpr PageId kPages[] = {PG_CLOCK, PG_OVERVIEW, PG_SYSTEM};
+constexpr PageId kPages[] = {PG_SAVER, PG_OVERVIEW};
 constexpr uint8_t kPageCount = sizeof(kPages) / sizeof(kPages[0]);
 }
 

@@ -18,15 +18,15 @@ class RecordingRenderer : public StateFrameRenderer {
     }
     overviewCalls++;
   }
-  void renderClock(const ClockFrame &value) override {
-    hasWeather = value.hasWeather;
+  void renderWeather(const WeatherStatusFrame &value) override {
+    hasWeather = value.available;
     if (hasWeather) weatherCity = text(value.weather.city);
-    clockCalls++;
+    weatherCalls++;
   }
-  void renderSystem(const SystemFrame &value) override {
-    systemAvailable = value.available;
-    systemCpu = value.cpuPercent;
-    systemCalls++;
+  void renderStatus(const SystemStatusFrame &value) override {
+    statusAvailable = value.available;
+    statusCpu = value.cpuPercent;
+    statusCalls++;
   }
   void renderChat(const ChatFrame &value) override {
     chatLineCount = value.lineCount;
@@ -44,11 +44,11 @@ class RecordingRenderer : public StateFrameRenderer {
 
   size_t toolCount = 0, chatLineCount = 0, firstChatBytes = 0;
   std::string firstToolId, weatherCity, lastChatText;
-  bool firstToolWorking = false, hasWeather = false, systemAvailable = false;
+  bool firstToolWorking = false, hasWeather = false, statusAvailable = false;
   bool hasAlert = false, warning = false;
-  int firstToolContext = 0, systemCpu = 0, brightness = 0;
+  int firstToolContext = 0, statusCpu = 0, brightness = 0;
   std::string saverTime;
-  int overviewCalls = 0, clockCalls = 0, systemCalls = 0;
+  int overviewCalls = 0, weatherCalls = 0, statusCalls = 0;
   int chatCalls = 0, saverCalls = 0, overlayCalls = 0;
 };
 
@@ -85,21 +85,44 @@ int main() {
   assert(!unknownPage.accepted);
   assert(unknownPage.rejectReason == FrameRejectReason::UnknownPage);
 
-  FrameConsumeResult minimal = consumer.consume(R"({"type":"state","page":"clock","extra":"ignored"})");
+  FrameConsumeResult removedSystemPage = consumer.consume(R"({"type":"state","page":"system"})");
+  assert(!removedSystemPage.accepted);
+  assert(removedSystemPage.rejectReason == FrameRejectReason::UnknownPage);
+
+  FrameConsumeResult removedClockPage = consumer.consume(R"({"type":"state","page":"clock"})");
+  assert(!removedClockPage.accepted);
+  assert(removedClockPage.rejectReason == FrameRejectReason::UnknownPage);
+
+  FrameConsumeResult minimal = consumer.consume(R"({"type":"state","page":"saver","extra":"ignored"})");
   assert(minimal.accepted);
-  assert(minimal.automaticPage == PG_CLOCK);
+  assert(minimal.automaticPage == PG_SAVER);
   assert(minimal.truncationCount == 0);
   assert(renderer.overviewCalls == 1);
-  assert(renderer.clockCalls == 1);
-  assert(renderer.systemCalls == 1);
+  assert(renderer.weatherCalls == 1);
+  assert(renderer.statusCalls == 1);
   assert(renderer.chatCalls == 1);
   assert(renderer.saverCalls == 1);
   assert(renderer.overlayCalls == 1);
   assert(renderer.toolCount == 0);
   assert(!renderer.hasWeather);
-  assert(!renderer.systemAvailable);
+  assert(!renderer.statusAvailable);
   assert(renderer.chatLineCount == 0);
   assert(renderer.brightness == 100);
+
+  FrameConsumeResult incompleteWeather = consumer.consume(
+      R"({"type":"state","page":"saver","weather":{"city":"台北"}})");
+  assert(incompleteWeather.accepted);
+  assert(!renderer.hasWeather);
+
+  FrameConsumeResult emptyWeather = consumer.consume(
+      R"({"type":"state","page":"saver","weather":{"city":"","desc":"多云","temp":31,"tmin":26,"tmax":33}})");
+  assert(emptyWeather.accepted);
+  assert(!renderer.hasWeather);
+
+  FrameConsumeResult incompleteSystem = consumer.consume(
+      R"({"type":"state","page":"saver","system":{}})");
+  assert(incompleteSystem.accepted);
+  assert(!renderer.statusAvailable);
 
   const char *full = R"({
     "type":"state","page":"overview","date":"2026年7月18日 周六",
@@ -127,7 +150,7 @@ int main() {
   assert(renderer.firstToolWorking);
   assert(renderer.firstToolContext == 62);
   assert(renderer.hasWeather && renderer.weatherCity == "台北");
-  assert(renderer.systemAvailable && renderer.systemCpu == 42);
+  assert(renderer.statusAvailable && renderer.statusCpu == 42);
   assert(renderer.chatLineCount == 6);
   assert(renderer.lastChatText == "六");
   assert(renderer.hasAlert && renderer.warning);
@@ -154,4 +177,45 @@ int main() {
   assert(utf8Result.accepted);
   assert(utf8Result.truncationCount == 0);
   assert(renderer.lastChatText == "中文中文中文");
+
+  // ---- OTA 固件字段（ADR-0005）----
+  // 缺字段 / null 都表示 daemon 没发布过，不是错误，帧照常接受
+  FrameConsumeResult noFirmware = consumer.consume(R"({"type":"state","page":"saver"})");
+  assert(noFirmware.accepted && !noFirmware.hasFirmware);
+  FrameConsumeResult nullFirmware =
+      consumer.consume(R"({"type":"state","page":"saver","firmware":null})");
+  assert(nullFirmware.accepted && !nullFirmware.hasFirmware);
+
+  const std::string sha(64, 'a');
+  std::string base = R"({"type":"state","page":"saver","firmware":{"sha256":")";
+  FrameConsumeResult good = consumer.consume(
+      (base + sha + R"(","size":1799344,"version":"v0.1.0","port":8465,"path":"/firmware.bin"}})").c_str());
+  assert(good.accepted && good.hasFirmware);
+  assert(std::string(good.firmwareSha) == sha);
+  assert(good.firmwareSize == 1799344);
+  assert(good.firmwarePort == 8465);
+  assert(std::string(good.firmwareVersion) == "v0.1.0");
+  assert(std::string(good.firmwarePath) == "/firmware.bin");
+
+  // SHA 长度不对就当没收到：宁可不升，也不能拿半截摘要去校验一个 1.8MB 的写入
+  FrameConsumeResult shortSha = consumer.consume(
+      (base + std::string(63, 'a') + R"(","size":100,"port":8465}})").c_str());
+  assert(shortSha.accepted && !shortSha.hasFirmware);
+  FrameConsumeResult longSha = consumer.consume(
+      (base + std::string(65, 'a') + R"(","size":100,"port":8465}})").c_str());
+  assert(longSha.accepted && !longSha.hasFirmware);
+
+  // size / port 缺失同样不成立——没有 size 就没法给 Update.begin() 定长度
+  FrameConsumeResult noSize = consumer.consume(
+      (base + sha + R"(","port":8465}})").c_str());
+  assert(noSize.accepted && !noSize.hasFirmware);
+  FrameConsumeResult noPort = consumer.consume(
+      (base + sha + R"(","size":100}})").c_str());
+  assert(noPort.accepted && !noPort.hasFirmware);
+
+  // path 可缺省，落到默认值
+  FrameConsumeResult noPath = consumer.consume(
+      (base + sha + R"(","size":100,"port":8465}})").c_str());
+  assert(noPath.accepted && noPath.hasFirmware);
+  assert(std::string(noPath.firmwarePath) == "/firmware.bin");
 }

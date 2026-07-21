@@ -1,18 +1,18 @@
 #include "page_overview.h"
 #include "colors.h"
 #include "components/face.h"
-#include "components/font_fallback.h"
+#include "components/footer.h"
 #include "components/led_bar.h"
 #include "text_view_string.h"
 
 struct OvTier {
   int face, namePx, modelPx, pctPx, badgePx;
   int nSeg, segW, segH, segGap;
-  int pad, gap;
+  int pad, gap, nameGap;
 };
-static const OvTier OV1 = {62, 20, 12, 14, 12, 10, 6, 13, 2, 10, 6};
-static const OvTier OV2 = {36, 14, 10, 12, 10,  8, 5, 10, 2, 10, 6};
-static const OvTier OV3 = {24, 12, 10, 10, 10,  5, 4,  7, 1,  6, 3};
+static const OvTier OV1 = {62, 20, 12, 14, 12, 10, 6, 13, 2, 10, 6, 4};
+static const OvTier OV2 = {36, 14, 10, 12, 10,  8, 5, 10, 2, 10, 6, 3};
+static const OvTier OV3 = {24, 12, 10, 10, 10,  5, 4,  7, 1,  6, 3, 3};
 
 static const lv_font_t *ovFont(int px) {
   if (px >= 20) return &lv_font_montserrat_20;
@@ -22,7 +22,7 @@ static const lv_font_t *ovFont(int px) {
 }
 
 struct TileW {
-  lv_obj_t *card, *face, *name, *model, *ctxRow, *bar, *pct, *badge;
+  lv_obj_t *card, *face, *nameRow, *name, *model, *ctxRow, *bar, *pct, *badge;
 };
 
 static lv_obj_t   *ovPage    = nullptr;
@@ -57,8 +57,30 @@ static TileW ovBuildTile(lv_obj_t *page, const OvTier *tp, int col, int row, int
   tw.card = card;
 
   tw.face = faceCreate(card, tp->face);
-  tw.name = lv_label_create(card);
-  lv_obj_set_style_text_font(tw.name, ovFont(tp->namePx), LV_PART_MAIN);
+
+  // 名字行：名字 + 会话数（x2）并排，会话数是名字的尾巴，不再是卡片右上角的角标。
+  // LVGL 没有 baseline 对齐，用交叉轴底部对齐（END）再给会话数补一个 base_line
+  // 差的下内边距把它顶上去，等效于基线对齐；会话数隐藏时 flex 会跳过它，
+  // 名字自动回到卡片正中。
+  tw.nameRow = lv_obj_create(card);
+  lv_obj_remove_style_all(tw.nameRow);
+  lv_obj_clear_flag(tw.nameRow, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_size(tw.nameRow, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(tw.nameRow, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(tw.nameRow, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+  lv_obj_set_style_pad_column(tw.nameRow, tp->nameGap, LV_PART_MAIN);
+
+  const lv_font_t *nameFont = ovFont(tp->namePx);
+  tw.name = lv_label_create(tw.nameRow);
+  lv_obj_set_style_text_font(tw.name, nameFont, LV_PART_MAIN);
+
+  const lv_font_t *badgeFont = ovFont(tp->badgePx);
+  tw.badge = lv_label_create(tw.nameRow);
+  lv_obj_set_style_text_font(tw.badge, badgeFont, LV_PART_MAIN);
+  int baseDelta = (int)nameFont->base_line - (int)badgeFont->base_line;
+  if (baseDelta < 0) baseDelta = 0;
+  lv_obj_set_style_pad_bottom(tw.badge, baseDelta, LV_PART_MAIN);
+  lv_obj_add_flag(tw.badge, LV_OBJ_FLAG_HIDDEN);
 
   tw.model = lv_label_create(card);
   lv_obj_set_style_text_font(tw.model, ovFont(tp->modelPx), LV_PART_MAIN);
@@ -77,12 +99,6 @@ static TileW ovBuildTile(lv_obj_t *page, const OvTier *tp, int col, int row, int
   tw.pct = lv_label_create(tw.ctxRow);
   lv_obj_set_style_text_font(tw.pct, ovFont(tp->pctPx), LV_PART_MAIN);
 
-  tw.badge = lv_label_create(card);
-  lv_obj_add_flag(tw.badge, LV_OBJ_FLAG_IGNORE_LAYOUT);
-  lv_obj_set_style_text_font(tw.badge, ovFont(tp->badgePx), LV_PART_MAIN);
-  lv_obj_set_style_text_color(tw.badge, lv565(BADGE_C), LV_PART_MAIN);
-  lv_obj_align(tw.badge, LV_ALIGN_TOP_RIGHT, -tp->pad + 1, tp->pad - 4);
-  lv_obj_add_flag(tw.badge, LV_OBJ_FLAG_HIDDEN);
   return tw;
 }
 
@@ -194,6 +210,7 @@ static void ovUpdateTile(TileW &tw, const ToolFrame &tool, const OvTier *tp) {
 
   if (sessions > 1) {
     lv_label_set_text(tw.badge, ("x" + String(sessions)).c_str());
+    lv_obj_set_style_text_color(tw.badge, lv565(working ? MODEL_ON : BADGE_C), LV_PART_MAIN);
     lv_obj_clear_flag(tw.badge, LV_OBJ_FLAG_HIDDEN);
   } else {
     lv_obj_add_flag(tw.badge, LV_OBJ_FLAG_HIDDEN);
@@ -212,16 +229,7 @@ lv_obj_t *overviewCreate(lv_obj_t *parent) {
   lv_obj_set_style_pad_column(page, 1, LV_PART_MAIN);
   ovPage = page;
 
-  ovFootLbl = lv_label_create(parent);
-  lv_obj_set_style_text_font(ovFootLbl, smallLatinFont(), LV_PART_MAIN);
-  lv_obj_set_style_text_color(ovFootLbl, lv565(FOOT_C), LV_PART_MAIN);
-  lv_obj_set_style_bg_color(ovFootLbl, lv565(FOOT_BG), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(ovFootLbl, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_set_style_pad_hor(ovFootLbl, 8, LV_PART_MAIN);
-  lv_obj_set_style_pad_ver(ovFootLbl, 2, LV_PART_MAIN);
-  lv_obj_set_style_radius(ovFootLbl, 3, LV_PART_MAIN);
-  lv_obj_align(ovFootLbl, LV_ALIGN_BOTTOM_MID, 0, -5);
-  lv_label_set_text(ovFootLbl, "");
+  ovFootLbl = footerCreate(parent);
 
   ovLastCount = -1;
   return page;
@@ -236,12 +244,7 @@ void overviewUpdate(const OverviewFrame &frame) {
   for (int i = 0; i < real; i++)
     ovUpdateTile(ovTiles[i], frame.tools[i], tp);
 
-  String foot = textString(frame.footerDate);
-  String footTime = textString(frame.footerTime);
-  if (foot.length() && footTime.length()) foot += " \xC2\xB7 ";
-  foot += footTime;
-  lv_label_set_text(ovFootLbl, foot.c_str());
-  lv_obj_align(ovFootLbl, LV_ALIGN_BOTTOM_MID, 0, -5);
+  footerUpdate(ovFootLbl, frame.footer);
 }
 
 #if OVERVIEW_DEMO
@@ -250,7 +253,7 @@ void overviewDemo(lv_obj_t *parent) {
   OverviewFrame frame;
   frame.toolCount = 1;
   frame.tools[0] = {{"claude", 6}, {"sonnet-5", 8}, {"work", 4}, true, 62, 2};
-  frame.footerDate = {"07-16 WED", 9}; frame.footerTime = {"14:32", 5};
+  frame.footer = {{"2026-07-21 \xE5\x91\xA8\xE4\xBA\x8C", 17}, {"00:41:23", 8}};  // 周二
   overviewUpdate(frame);
 }
 #endif

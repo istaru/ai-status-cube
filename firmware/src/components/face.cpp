@@ -3,8 +3,8 @@
 
 // YOY 字母脸（A8）：帧内容、字体、动效都对齐 docs/sim_cube_preview.html——
 // 字体用同款 Press Start 2P（src/fonts/lv_font_press_start_*.c），字母帧与
-// 预览页 MOOD_FRAMES / CHAT_FRAMES、sim_cube.py 的 ROBOT_FACES / CHAT_FACES
-// 一一对应；预览页的 CSS 动画在这里逐条翻译成 lv_anim：
+// 预览页 MOOD_FRAMES / CHAT_FRAMES 一一对应；
+// 预览页的 CSS 动画在这里逐条翻译成 lv_anim：
 //   工作 faceWork 呼吸缩放 + 轻摆 / 睡眠 faceSleep 打盹变暗 + 飘 z /
 //   冒汗 faceSweat 0.3s 抖动 + drip 1.2s 汗珠滴落 / 报错 faceError 0.5s 硬切闪烁 /
 //   佑伊 chatListen 1.5s 轻呼吸 / chatThink 1s 摇头 + 问号 / chatSpeak 0.8s 说话缩放。

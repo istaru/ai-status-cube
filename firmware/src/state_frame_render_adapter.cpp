@@ -3,11 +3,11 @@
 #include <Arduino.h>
 
 #include "components/overlays.h"
+#include "components/status_header.h"
+#include "components/weather_header.h"
 #include "pages/page_chat.h"
-#include "pages/page_clock.h"
 #include "pages/page_overview.h"
 #include "pages/page_saver.h"
-#include "pages/page_system.h"
 #include "text_view_string.h"
 
 extern uint32_t animFrame;
@@ -17,8 +17,12 @@ void LvglStateFrameRenderer::renderOverview(const OverviewFrame &frame) {
   overviewUpdate(frame);
 }
 
-void LvglStateFrameRenderer::renderClock(const ClockFrame &frame) { clockUpdate(frame); }
-void LvglStateFrameRenderer::renderSystem(const SystemFrame &frame) { systemUpdate(frame); }
+void LvglStateFrameRenderer::renderWeather(const WeatherStatusFrame &frame) {
+  weatherHeaderUpdate(frame);
+}
+void LvglStateFrameRenderer::renderStatus(const SystemStatusFrame &frame) {
+  statusHeaderUpdate(frame);
+}
 void LvglStateFrameRenderer::renderChat(const ChatFrame &frame) { chatUpdate(frame); }
 
 void LvglStateFrameRenderer::renderSaver(TextView time) {

@@ -16,6 +16,9 @@ constexpr uint8_t kWifiFailuresBeforePortal = 3;
 
 WiFiUDP udp;
 WiFiClient tcp;
+// 采集器的地址：OTA 下载与版本上报都用它拼 URL。让摆件用「我已经连着的那个
+// 地址」，而不是让 daemon 猜自己的局域网 IP——多网卡机器上它会猜错（ADR-0005）
+IPAddress daemonIp;
 ConnectionLifecycle lifecycle;
 LatestFrameBuffer frames;
 SemaphoreHandle_t stateMutex = nullptr;
@@ -151,6 +154,7 @@ void networkTask(void *) {
           if (tcp.connect(ip, port, 3000)) {
             line = "";
             frameOverflow = false;
+            daemonIp = ip;  // OTA 下载要用它拼 URL，见 ADR-0005
             setTransport(TransportState::TcpConnected, nowMs);
             Serial.println("[connection] TCP 已连接，等待有效状态帧");
           } else {
@@ -223,3 +227,5 @@ bool connectionReportFrame(bool valid, uint32_t nowMs) {
 String connectionIp() {
   return WiFi.isConnected() ? WiFi.localIP().toString() : String();
 }
+
+IPAddress connectionDaemonIp() { return daemonIp; }

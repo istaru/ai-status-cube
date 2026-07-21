@@ -1,5 +1,5 @@
 # 天气模块：IP 定位 + Open-Meteo（免费、无 key）
-# 只在时钟页显示（见 CONTEXT.md）。由 daemon 拉取、随状态推送，
+# 在所有页面共用的左上角状态栏显示（见 CONTEXT.md）。由 daemon 拉取、随状态推送，
 # 摆件保持哑终端——换气象源不用重烧固件。
 # 注意：开代理时 IP 定位到的是代理出口城市，config.FIXED_LOCATION 可手动锁定。
 

@@ -1,7 +1,6 @@
 #include "page_chat.h"
 #include "colors.h"
 #include "components/face.h"
-#include "components/font_fallback.h"
 #include "text_view_string.h"
 
 extern uint32_t animFrame;
@@ -23,7 +22,6 @@ static lv_obj_t *chatFaceObj  = nullptr;
 static lv_obj_t *chatNameLbl  = nullptr;
 static lv_obj_t *chatStateLbl = nullptr;
 static lv_obj_t *chatLinesBox = nullptr;
-static lv_obj_t *chatFootLbl  = nullptr;
 static int       chatLineCnt  = -1;
 
 static void chatMakeLine(lv_obj_t *box) {
@@ -101,14 +99,6 @@ lv_obj_t *chatCreate(lv_obj_t *parent) {
   lv_obj_set_flex_align(chatLinesBox, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
   lv_obj_set_style_pad_row(chatLinesBox, 5, LV_PART_MAIN);
 
-  chatFootLbl = lv_label_create(page);
-  lv_obj_set_style_text_font(chatFootLbl, smallLatinFont(), LV_PART_MAIN);
-  lv_obj_set_style_text_color(chatFootLbl, lv565(FOOT_TIME), LV_PART_MAIN);
-  lv_obj_set_style_text_letter_space(chatFootLbl, 1, LV_PART_MAIN);
-  lv_obj_set_width(chatFootLbl, LV_PCT(100));
-  lv_obj_set_style_text_align(chatFootLbl, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-  lv_label_set_text(chatFootLbl, "");
-
   chatLineCnt = -1;
   return page;
 }
@@ -128,12 +118,6 @@ void chatUpdate(const ChatFrame &frame) {
     lv_label_set_text(l, chatLineMarkup(frame.lines[i].fromUser, frame.lines[i].text,
                                        last && blink).c_str());
   }
-
-  String foot = textString(frame.footerDate);
-  String footTime = textString(frame.footerTime);
-  if (foot.length() && footTime.length()) foot += " \xC2\xB7 ";
-  foot += footTime;
-  lv_label_set_text(chatFootLbl, foot.c_str());
 }
 
 #if CHAT_DEMO
@@ -142,7 +126,6 @@ void chatDemo(lv_obj_t *parent) {
   ChatFrame frame;
   frame.state = ChatState::Speaking; frame.lineCount = 1;
   frame.lines[0] = {false, {"演示字幕", strlen("演示字幕")}};
-  frame.footerDate = {"07-16 WED", 9}; frame.footerTime = {"14:32", 5};
   chatUpdate(frame);
 }
 #endif

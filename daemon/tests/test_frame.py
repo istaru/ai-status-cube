@@ -3,7 +3,10 @@
 # 仅用标准库 unittest，守住 daemon 零依赖承诺。
 
 import datetime
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from aicube_daemon import config
 from aicube_daemon.frame import FrameBuilder, FrameData, brightness_for, pick_page
@@ -33,24 +36,11 @@ class TestBrightness(unittest.TestCase):
 
 
 class TestPickPage(unittest.TestCase):
-    def test_工作中总览页_夜间也不进屏保(self):
-        self.assertEqual(pick_page(0, True, 0, 100), "overview")
-        self.assertEqual(pick_page(0, True, 0, 25), "overview")
+    def test_有AI无论工作或空闲都显示总览(self):
+        self.assertEqual(pick_page(True), "overview")
 
-    def test_空闲轮换_白天时钟系统_夜间屏保(self):
-        idle = config.IDLE_TO_CLOCK + 1
-        self.assertIn(pick_page(0, True, idle, 100), ("clock", "system"))
-        self.assertEqual(pick_page(0, True, idle, 25), "saver")
-        self.assertEqual(pick_page(0, False, 0, 25), "saver")
-
-    def test_屏保开关可关(self):
-        old = config.SAVER_AT_NIGHT
-        config.SAVER_AT_NIGHT = False
-        try:
-            self.assertIn(pick_page(0, True, config.IDLE_TO_CLOCK + 1, 25),
-                          ("clock", "system"))
-        finally:
-            config.SAVER_AT_NIGHT = old
+    def test_没有AI无论昼夜都显示屏保(self):
+        self.assertEqual(pick_page(False), "saver")
 
 
 class TestBanner(unittest.TestCase):
@@ -81,17 +71,62 @@ class TestBanner(unittest.TestCase):
         self.assertIsNone(frame["alert"])
 
 
+class TestFirmwareField(unittest.TestCase):
+    """OTA 字段（ADR-0005）。frame.py 每帧读一次磁盘上的 manifest，这是个
+    隐藏依赖——不隔离的话这几个断言会随「本机发布过没有」飘。"""
+
+    def setUp(self):
+        self._real_dir = config.FIRMWARE_DIST_DIR
+        self._tmp = tempfile.TemporaryDirectory()
+        config.FIRMWARE_DIST_DIR = Path(self._tmp.name)
+
+    def tearDown(self):
+        config.FIRMWARE_DIST_DIR = self._real_dir
+        self._tmp.cleanup()
+
+    def _frame(self):
+        return FrameBuilder(now=0).tick(0, NOON, [_tool()], None, None, None)
+
+    def test_没发布过时为None(self):
+        self.assertIsNone(self._frame()["firmware"])
+
+    def test_有manifest但没bin也算没发布(self):
+        # 只写 manifest 不放 bin：摆件按它去下载会 404，不如当没发布
+        (config.FIRMWARE_DIST_DIR / "manifest.json").write_text(
+            json.dumps({"sha256": "a" * 64, "size": 1, "version": "v0"}))
+        self.assertIsNone(self._frame()["firmware"])
+
+    def test_发布后带出判定所需字段(self):
+        (config.FIRMWARE_DIST_DIR / "firmware.bin").write_bytes(b"x")
+        (config.FIRMWARE_DIST_DIR / "manifest.json").write_text(
+            json.dumps({"sha256": "a" * 64, "size": 1, "version": "v0.1.0"}))
+        field = self._frame()["firmware"]
+        # 不带完整 URL：摆件用自己连着的 daemon IP 拼，daemon 猜自己的局域网
+        # IP 在多网卡机器上会猜错
+        self.assertEqual(sorted(field),
+                         ["path", "port", "sha256", "size", "version"])
+        self.assertEqual(field["sha256"], "a" * 64)
+        self.assertEqual(field["port"], config.HTTP_DEVICE_PORT)
+        self.assertNotIn("url", field)
+
+
 class TestTick(unittest.TestCase):
     def test_帧字段形状稳定(self):
         # 协议契约：字段集合与关键类型不许悄悄变——固件按这个解析
         frame = FrameBuilder(now=0).tick(0, NOON, [_tool()], None, None, None)
         self.assertEqual(
             sorted(frame),
-            ["alert", "brightness", "chat", "date", "date_ascii", "page",
-             "system", "time", "tools", "type", "weather"])
+            ["alert", "brightness", "chat", "date", "date_ascii", "date_full",
+             "firmware", "page", "system", "time", "time_full", "tools", "type",
+             "weather"])
         self.assertEqual(frame["type"], "state")
         self.assertEqual(frame["time"], "12:00")
         self.assertEqual(frame["date"], "2026年7月15日 周三")
+        # 页脚字段：固件拼成 "2026-07-15 周三 · 12:00:00"
+        self.assertEqual(frame["date_full"], "2026-07-15 周三")
+        self.assertEqual(frame["time_full"], "12:00:00")
+        # 旧字段不许被新格式带跑：屏保小字时间与开机彩蛋仍依赖它们
+        self.assertEqual(frame["date_ascii"], "07-15 WED")
         self.assertEqual(
             sorted(frame["tools"][0]),
             ["context_pct", "id", "model", "mood", "sessions", "status"])
@@ -101,17 +136,16 @@ class TestTick(unittest.TestCase):
             0, NOON, [_tool(), _tool(status="offline")], None, None, None)
         self.assertEqual(len(frame["tools"]), 1)
 
-    def test_空闲计时_工作刷新_超时切页(self):
+    def test_AI工具空闲时仍保持总览页(self):
         fb = FrameBuilder(now=0)
         self.assertEqual(fb.tick(0, NOON, [_tool()], None, None, None)["page"],
                          "overview")
-        # 之后一直空闲：超过 IDLE_TO_CLOCK 进入轮换
-        later = config.IDLE_TO_CLOCK + 1
-        self.assertIn(fb.tick(later, NOON, [_tool(status="idle")],
-                              None, None, None)["page"], ("clock", "system"))
-        # 恢复工作：立即回总览页
-        self.assertEqual(fb.tick(later + 1, NOON, [_tool()],
+        self.assertEqual(fb.tick(9999, NIGHT, [_tool(status="idle")],
                                  None, None, None)["page"], "overview")
+
+    def test_没有AI和对话时屏保是默认页(self):
+        frame = FrameBuilder(now=0).tick(0, NOON, [], None, None, None)
+        self.assertEqual(frame["page"], "saver")
 
     def test_对话字幕页凌驾一切(self):
         chat = {"state": "speaking", "lines": []}

@@ -200,7 +200,7 @@
 #define LV_FONT_MONTSERRAT_28 0
 #define LV_FONT_MONTSERRAT_30 0
 #define LV_FONT_MONTSERRAT_32 0
-#define LV_FONT_MONTSERRAT_34 1  // 系统页 CPU/内存大数值（预览 .stat-val 33px 就近取）
+#define LV_FONT_MONTSERRAT_34 0
 #define LV_FONT_MONTSERRAT_36 0
 #define LV_FONT_MONTSERRAT_38 0
 #define LV_FONT_MONTSERRAT_40 0
@@ -214,22 +214,26 @@
 #define LV_FONT_DEJAVU_16_PERSIAN_HEBREW 0
 #define LV_FONT_SIMSUN_16_CJK            0
 
-#define LV_FONT_UNSCII_8  0
+#define LV_FONT_UNSCII_8  0  // 状态栏改用页脚同款 montserrat_10 后已无引用
 #define LV_FONT_UNSCII_16 0
 
 /*中文字库（票05）：Noto Sans SC（OFL 可商用）经 lv_font_conv 生成，
   覆盖 GB2312 全字库 + ASCII + 标点，两档字号 12/14px（bpp=2）。源文件
-  在 src/fonts/lv_font_noto_sc_12.c / _14.c，供时钟/系统/对话/横幅/开机等
+  在 src/fonts/lv_font_noto_sc_12.c / _14.c，供时钟/对话/横幅/开机等
   中文页面（票06-10）真实显示中文，不再降级英文。
   像素字库（A8 表情）：Press Start 2P（OFL 可商用）同样经 lv_font_conv 生成，
-  只含 YOY 字母脸用到的 9 个字形（0OYoxy~·•），四档字号 8/12/16/20px，
-  与预览页 docs/sim_cube_preview.html 的 --font-pixel 同源同款。*/
+  只含 YOY 字母脸用到的 9 个字形（0OYoxy~·•），五档字号 8/12/16/20/40px，
+  与预览页 docs/sim_cube_preview.html 的 --font-pixel 同源同款。
+  其中 40 档专供开机页/等待页/配网页的大字标：像素字每字符宽 = 字号，
+  40 档下 "YOY" 正好 120px 宽 × 40px 高。之所以单独出一档而不是对 20 档做
+  2 倍 transform_zoom，是因为 LVGL 变换文字时会抗锯齿，像素字边缘会发虚。*/
 #define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(lv_font_noto_sc_12) \
                                LV_FONT_DECLARE(lv_font_noto_sc_14) \
                                LV_FONT_DECLARE(lv_font_press_start_8) \
                                LV_FONT_DECLARE(lv_font_press_start_12) \
                                LV_FONT_DECLARE(lv_font_press_start_16) \
-                               LV_FONT_DECLARE(lv_font_press_start_20)
+                               LV_FONT_DECLARE(lv_font_press_start_20) \
+                               LV_FONT_DECLARE(lv_font_press_start_40)
 
 #define LV_FONT_DEFAULT &lv_font_montserrat_14
 
@@ -309,7 +313,7 @@
 #define LV_USE_COLORWHEEL 0
 #define LV_USE_IMGBTN     0
 #define LV_USE_KEYBOARD   0
-/*总览页/系统页的分段 LED 条用 LED 组件近似 .led-bar*/
+/*总览页的分段 LED 条用 LED 组件近似 .led-bar*/
 #define LV_USE_LED        1
 #define LV_USE_LIST       0
 #define LV_USE_MENU       0

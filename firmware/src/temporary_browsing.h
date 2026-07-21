@@ -41,7 +41,7 @@ class TemporaryBrowsing {
   uint32_t lastBrowseAt_ = 0;
   uint8_t clickCount_ = 0;
   uint8_t nextPage_ = 0;
-  PageId temporaryPage_ = PG_CLOCK;
+  PageId temporaryPage_ = PG_SAVER;
   bool browsing_ = false;
   bool longPressFired_ = false;
   bool ignoreUntilRelease_ = false;

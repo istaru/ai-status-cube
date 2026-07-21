@@ -22,11 +22,17 @@ struct ToolFrame {
   int sessions = 1;
 };
 
+// 页脚：总览 / 对话两页共用同一枚，渲染在 components/footer.cpp。
+// date 来自 date_full（"2026-07-21 周二"），time 来自 time_full（"00:41:23"）。
+struct FooterFrame {
+  TextView date;
+  TextView time;
+};
+
 struct OverviewFrame {
   ToolFrame tools[4];
   size_t toolCount = 0;
-  TextView footerDate;
-  TextView footerTime;
+  FooterFrame footer;
 };
 
 struct WeatherFrame {
@@ -37,23 +43,18 @@ struct WeatherFrame {
   int maximum = 0;
 };
 
-struct ClockFrame {
-  TextView dateChinese;
-  TextView dateAscii;
-  TextView time;
-  bool hasWeather = false;
+struct WeatherStatusFrame {
+  bool available = false;
   WeatherFrame weather;
 };
 
-struct SystemFrame {
+// 全局右上角状态栏：所有页面共用，不属于某个独立页面。
+struct SystemStatusFrame {
   bool available = false;
   int cpuPercent = 0;
   int memoryPercent = 0;
   float downloadKbps = 0;
   float uploadKbps = 0;
-  int batteryPercent = 0;
-  TextView footerDate;
-  TextView footerTime;
 };
 
 struct ChatLineFrame {
@@ -67,8 +68,6 @@ struct ChatFrame {
   ChatState state = ChatState::Listening;
   ChatLineFrame lines[6];
   size_t lineCount = 0;
-  TextView footerDate;
-  TextView footerTime;
 };
 
 struct OverlayFrame {

@@ -3,17 +3,22 @@
 跑在电脑上的常驻程序，收集 Claude Code / Codex / Grok / Gemini 的会话状态，
 通过局域网推送给桌面摆件。macOS / Windows / Linux 通用，**仅依赖 Python 3.9+ 标准库**。
 
+> **职责边界**：daemon **只负责数据源的收集与发送**，不做渲染、不看效果。
+> 页面排版与交互的事实来源是 `docs/sim_cube_preview.html`，效果验收只在真机固件
+> （`firmware/`）上看。详见根目录 `CLAUDE.md`。
+
 ## 运行
 
 ```bash
 cd daemon
 python3 -m aicube_daemon        # 启动采集器
-python3 sim_cube.py             # 另开一个终端：模拟摆件（硬件到货前用，终端文字版）
 ```
 
-用浏览器直接打开 `docs/sim_cube_preview.html` 可以看像素屏效果的可视化预览（不连
-daemon，纯静态演示数据）。**改 UI 相关代码时必须同步更新这个文件**，规则见根目录
-`CLAUDE.md`。
+想确认推出去的帧对不对，直接看 TCP :8462 的原始 JSON：
+
+```bash
+nc 127.0.0.1 8462
+```
 
 ## 架构
 
@@ -63,19 +68,19 @@ tests/
 ## 显示语义（详见根目录 CONTEXT.md）
 
 - 总览页按运行中的工具数切田字格（1 整屏 / 2 对切 / 3 田字格留空格 / 4 满格），
-  每格：品牌色机器人 + 模型名 + 上下文% + 多会话角标（sim_cube.py 是终端
-  字符版，以每工具一行近似；像素效果看 docs/sim_cube_preview.html）
+  每格：品牌色机器人 + 模型名 + 上下文% + 多会话角标（排版基准看
+  docs/sim_cube_preview.html，效果看真机固件）
 - 多会话取「最近活跃会话」；任一会话工作中即为工作中（格子高亮）
 - 机器人表情四档（A8），daemon 推导后随状态推送（`mood` 字段），摆件只渲染：
   报错皱眉（红）> 上下文 ≥80% 冒汗 > 工作轮播 > 空闲闭眼
   （阈值：`config.CTX_SWEAT_PCT` / `config.ERROR_FACE_HOLD`）
-- 全部空闲超过 5 分钟 → 时钟页（阈值：`config.IDLE_TO_CLOCK`）
+- 至少一个 AI 工具正在运行（工作或空闲）→ 总览页
 - 对话进行中 → 字幕页凌驾于以上所有页面（A6，静默 `config.CHAT_PAGE_HOLD`
   秒后退回）；每帧附带 `brightness` 背光百分比（A7，`config.NIGHT_START/END`，
   真机映射 BLK 引脚 PWM）
-- 夜间 + 空闲 → 屏保页 `page:"saver"` 替代时钟/系统轮换（A10，
-  `config.SAVER_AT_NIGHT` 可关）；开机动画（A11）是渲染端本地行为，
-  见 `sim_cube.py` 的 `boot_frames()`（节日彩蛋日期表 `BOOT_EGGS`）
+- 没有 AI 工具且没有对话 → 屏保页 `page:"saver"`；昼夜只决定背光；
+  开机动画（A11）是渲染端本地行为，
+  由固件自己放，daemon 不参与
 
 ## 对话字幕打点（A6 字幕页）
 
@@ -114,15 +119,43 @@ TCP :8462 上每秒推一行 JSON（换行分隔）。**权威定义在 `aicube_
 | 字段 | 类型 | 含义 |
 |---|---|---|
 | `type` | str | 恒为 `"state"` |
-| `page` | str | `overview` / `clock` / `system` / `chat` / `saver` |
+| `page` | str | `overview` / `chat` / `saver` |
 | `time` / `date` | str | `"14:32"` / `"2026年7月14日 周二"` |
-| `date_ascii` | str | ASCII 日期 `"07-14 MON"`（固件无中文字库时的备选） |
+| `date_ascii` | str | ASCII 日期 `"07-14 MON"`；**只剩开机节日彩蛋在用**（固件按开头 `MM-DD` 解析月日），改格式会让彩蛋静默失效 |
+| `date_full` / `time_full` | str | 页脚专用 `"2026-07-14 周二"` / `"00:41:23"`；总览/对话两页的共用页脚拼成 `2026-07-14 周二 · 00:41:23` |
 | `tools` | list | 运行中的工具，每项 `{id, status, model, context_pct, sessions, mood}` |
 | `weather` | dict\|null | `{city, desc, temp, tmax, tmin}`；null = 尚未获取 |
-| `system` | dict\|null | `{cpu, mem, down_kbps, up_kbps, battery}` |
+| `system` | dict\|null | `{cpu, mem, down_kbps, up_kbps, battery}`；固件的右上角状态栏只用前四项，`battery` 只喂 `alert` 横幅（台式机为 null，不影响状态栏显示） |
 | `alert` | dict\|null | 电量横幅 `{level: warn\|ok, text}` |
 | `chat` | dict\|null | 字幕页数据 `{state, lines}`；null = 无对话 |
 | `brightness` | int | 背光 %（真机映射 BLK PWM） |
+| `firmware` | dict\|null | OTA 已发布固件 `{sha256, size, version, port, path}`；null = 没发布过，摆件跳过。**判定升不升级只看 `sha256`**（内容寻址），`version` 仅供显示。不带完整 URL——摆件用它连着的 daemon IP 自己拼，daemon 猜自己的局域网 IP 在多网卡机器上会猜错 |
+
+## OTA 在线升级
+
+决策与理由见 `docs/adr/0005-OTA在线升级.md`。发布是**显式动作**，编译产物待在
+`.pio` 里不算数：
+
+```bash
+cd firmware && ~/.venvs/platformio/bin/pio run   # 先编译
+cd ../daemon && python3 -m aicube_daemon publish  # 再发布（零参数）
+```
+
+`publish` 把产物拷进 `daemon/dist/`、算 SHA256、写 `manifest.json`。采集器在跑的话，
+摆件下一帧就会看到并自动升级。
+
+设备口 **:8465**（绑 `0.0.0.0`，摆件要够得着）提供两个端点：
+
+| 端点 | 用途 |
+|---|---|
+| `GET /firmware.bin` | 摆件下载固件 |
+| `POST /device` | 摆件开机上报 `{version, sha256, just_upgraded, rolled_back, blacklisted}` |
+
+上报这条是必需的：状态帧那条 TCP 是**单向**的（daemon → 摆件），没有它就无法
+知道升级到底成没成、还是悄悄回滚了。采集器终端会直接打印结果。
+
+`HTTP_INGEST_PORT`（:8463）保持绑 `127.0.0.1` 不变——它只收本机的 statusline
+钩子，不该为了 OTA 暴露到局域网。
 
 ## 测试
 

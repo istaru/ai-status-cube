@@ -8,17 +8,19 @@
 #include "components/overlays.h"
 #include "components/boot.h"
 #include "pages/page_overview.h"
-#include "pages/page_clock.h"
 #include "pages/page_saver.h"
-#include "pages/page_system.h"
 #include "pages/page_chat.h"
+#include "pages/page_ota.h"
 #include "components/cnfont.h"
+#include "components/status_header.h"
+#include "components/weather_header.h"
+#include "pages/page_chrome.h"
 
 TFT_eSPI tft;
 lv_obj_t *statusLabel = nullptr;
 
 #define ANY_DEMO (LEDBAR_DEMO || FACE_DEMO || OVERVIEW_DEMO || CHAT_DEMO || \
-                  SYSTEM_DEMO || CNFONT_DEMO || CLOCK_DEMO || SAVER_DEMO || OVERLAYS_DEMO)
+                  CNFONT_DEMO || SAVER_DEMO || OVERLAYS_DEMO)
 
 // ---- 帧路由 · 失联页 · UI 组装（工单 11）----
 
@@ -41,19 +43,18 @@ lv_obj_t *waitingCreate(lv_obj_t *parent) {
   lv_obj_remove_style_all(page);
   lv_obj_set_size(page, LV_PCT(100), LV_PCT(100));
   lv_obj_clear_flag(page, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_style_bg_color(page, lv565(SCREEN_BG), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(page, lv565(SCREEN_BG), LV_PART_MAIN);  // 纯黑，见 colors.h
   lv_obj_set_style_bg_opa(page, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_set_flex_flow(page, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(page, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_row(page, 12, LV_PART_MAIN);
 
+  // 字标与开机页同一枚：工作态字母脸同款像素字，静态、纯白、无辉光、无方框。
+  // press_start_40 下 "YOY" 就是 120×40，直接出图，不做 transform 缩放。
   lv_obj_t *logo = lv_label_create(page);
-  lv_obj_set_style_text_font(logo, &lv_font_montserrat_48, LV_PART_MAIN);
-  lv_obj_set_style_text_color(logo, lv565(AMBER), LV_PART_MAIN);
-  lv_obj_set_style_text_letter_space(logo, 4, LV_PART_MAIN);
-  lv_obj_set_style_shadow_color(logo, lv565(AMBER), LV_PART_MAIN);
-  lv_obj_set_style_shadow_width(logo, 16, LV_PART_MAIN);
-  lv_obj_set_style_shadow_opa(logo, LV_OPA_40, LV_PART_MAIN);
+  lv_obj_set_style_text_font(logo, &lv_font_press_start_40, LV_PART_MAIN);
+  lv_obj_set_style_text_color(logo, lv565(NAME_ON), LV_PART_MAIN);
+  lv_obj_set_style_text_letter_space(logo, 0, LV_PART_MAIN);
   lv_label_set_text(logo, "YOY");
 
   waitWhy = lv_label_create(page);
@@ -86,6 +87,10 @@ void showPage(PageId which) {
   }
   if (which == PG_WAIT) lv_obj_clear_flag(waitWrap, LV_OBJ_FLAG_HIDDEN);
   else                    lv_obj_add_flag(waitWrap, LV_OBJ_FLAG_HIDDEN);
+  // 外框（天气页眉 / 系统状态栏）跟着页面走：对话页要满屏，见 pages/page_chrome.h
+  bool chrome = pageShowsChrome(which);
+  weatherHeaderSetVisible(chrome);
+  statusHeaderSetVisible(chrome);
   curPage = which;
 }
 
@@ -93,10 +98,9 @@ uint32_t animFrame = 0;
 
 void buildUi(lv_obj_t *scr) {
   pageWrap[PG_OVERVIEW] = makePageWrap(scr); overviewCreate(pageWrap[PG_OVERVIEW]);
-  pageWrap[PG_CLOCK]    = makePageWrap(scr); clockCreate(pageWrap[PG_CLOCK]);
-  pageWrap[PG_SYSTEM]   = makePageWrap(scr); systemCreate(pageWrap[PG_SYSTEM]);
   pageWrap[PG_CHAT]     = makePageWrap(scr); chatCreate(pageWrap[PG_CHAT]);
   pageWrap[PG_SAVER]    = makePageWrap(scr); saverCreate(pageWrap[PG_SAVER]);
+  pageWrap[PG_OTA]      = makePageWrap(scr); otaPageCreate(pageWrap[PG_OTA]);
   waitWrap = makePageWrap(scr); waitingCreate(waitWrap);
   overlaysCreate();
   if (statusLabel) lv_obj_add_flag(statusLabel, LV_OBJ_FLAG_HIDDEN);
@@ -159,14 +163,8 @@ void lvglInit() {
 #if CHAT_DEMO
   lv_obj_add_flag(statusLabel, LV_OBJ_FLAG_HIDDEN); chatDemo(scr);
 #endif
-#if SYSTEM_DEMO
-  lv_obj_add_flag(statusLabel, LV_OBJ_FLAG_HIDDEN); systemDemo(scr);
-#endif
 #if CNFONT_DEMO
   lv_obj_add_flag(statusLabel, LV_OBJ_FLAG_HIDDEN); cnFontDemo(scr);
-#endif
-#if CLOCK_DEMO
-  lv_obj_add_flag(statusLabel, LV_OBJ_FLAG_HIDDEN); clockDemo(scr);
 #endif
 #if SAVER_DEMO
   lv_obj_add_flag(statusLabel, LV_OBJ_FLAG_HIDDEN); saverDemo(scr);

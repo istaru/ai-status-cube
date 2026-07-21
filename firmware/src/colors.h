@@ -7,11 +7,17 @@
 // uint16 RGB565 → lv_color_t
 static inline lv_color_t lv565(uint16_t v) { lv_color_t c; c.full = v; return c; }
 
-// 品牌色
-static const uint16_t CLA = C565(0xff, 0x8a, 0x5c);
-static const uint16_t COD = C565(0x2f, 0xe3, 0xa8);
-static const uint16_t GEM = C565(0x6c, 0x9e, 0xff);
-static const uint16_t GRK = C565(0xc3, 0xcd, 0xda);
+// 品牌色：色相取各 CLI 工具真实的官方/图标色，饱和度与亮度按屏幕可读性调过
+// （2026-07-18 排查记录验证过这个亮度级别在暗屏上够显眼，不是照搬官网 hex）。
+// 来源——Claude: Anthropic 陶土橙 #D97757；Codex: OpenAI/ChatGPT 经典青绿
+// #10A37F；Gemini: Gemini CLI 自己的主题是渐变，取蓝色锚点 #4285F4；
+// Grok: 无官方 CLI 配色（collectors/grok.py 未实现），改成接近纯白呼应
+// X/xAI 的黑白极简品牌，同 NAME_ON。与 docs/sim_cube_preview.html 的
+// --claude/--codex/--gemini/--grok 一一对应。
+static const uint16_t CLA = C565(0xff, 0x84, 0x5c);
+static const uint16_t COD = C565(0x2f, 0xe3, 0xb7);
+static const uint16_t GEM = C565(0x6c, 0xa3, 0xff);
+static const uint16_t GRK = C565(0xf2, 0xf4, 0xf8);
 
 // 语义色
 static const uint16_t DANGER = C565(0xff, 0x4d, 0x5e);
@@ -21,8 +27,10 @@ static const uint16_t CHATC  = C565(0x7f, 0xd4, 0xff);
 static const uint16_t DROP   = C565(0x7f, 0xd4, 0xff);
 
 // 屏幕/总览页
-static const uint16_t SCREEN_BG  = C565(0x05, 0x06, 0x08);
-static const uint16_t TILE_BG    = C565(0x05, 0x06, 0x08);
+// 底色必须是纯黑：RGB565 只有 5/6/5 位，#050608 这类近黑值会被量化成
+// (R5,G6,B5)=(0,1,1)，R 被整个抹掉，屏上看是一层发绿青的脏底。
+static const uint16_t SCREEN_BG  = C565(0x00, 0x00, 0x00);
+static const uint16_t TILE_BG    = C565(0x00, 0x00, 0x00);
 static const uint16_t GRID_SEP   = C565(0x1c, 0x20, 0x28);
 static const uint16_t FACE_BG    = C565(0x0e, 0x11, 0x18);
 static const uint16_t FACE_BORDER= C565(0x22, 0x26, 0x30);
@@ -38,21 +46,18 @@ static const uint16_t FOOT_C     = C565(0xae, 0xb6, 0xc4);
 static const uint16_t FOOT_BG    = C565(0x0b, 0x0d, 0x12);
 static const uint16_t TEXT_C     = C565(0xcf, 0xd8, 0xe6);
 
-// 时钟页
+// 全局天气状态栏
 static const uint16_t CLK_DATE   = C565(0x6b, 0x72, 0x80);
 static const uint16_t CLK_WX     = C565(0x90, 0x96, 0xa3);
 static const uint16_t CLK_WX_B   = C565(0xcf, 0xd8, 0xe6);
 
-// 系统页
+// 全局系统状态栏
 static const uint16_t CPU_C      = C565(0x7f, 0xa8, 0xff);
-static const uint16_t MEM_C      = C565(0xb0, 0x9c, 0xf5);
-static const uint16_t STAT_LABEL = C565(0x6b, 0x72, 0x80);
 static const uint16_t SYS_SUB    = C565(0x88, 0x91, 0xa1);
 static const uint16_t SYS_SUB_B  = C565(0xcf, 0xd8, 0xe6);
-static const uint16_t SYS_DOT    = C565(0x3a, 0x41, 0x50);
-static const uint16_t BATT_BD    = C565(0x4b, 0x52, 0x66);
-static const uint16_t DIVIDER    = C565(0x20, 0x24, 0x2c);
-static const uint16_t FOOT_TIME  = C565(0x45, 0x4b, 0x58);
+// 状态栏正文统一纯白（2026-07-21）：网速/CPU/内存/电量四项彩色区分反而抢戏，
+// 且小字号下蓝色系在暗屏上发灰，白色最清楚。仅低电量仍走 DANGER 红。
+static const uint16_t SYS_FG     = C565(0xff, 0xff, 0xff);
 
 // 屏保页
 static const uint16_t SAVER_STAR = C565(0x3a, 0x41, 0x50);
@@ -64,7 +69,6 @@ static const uint16_t CHAT_NAME  = C565(0xf2, 0xf4, 0xf8);
 static const uint16_t CHAT_STATE = C565(0x88, 0x91, 0xa1);
 
 // 覆盖层
-static const uint16_t MOON_C = C565(0x94, 0x8a, 0x72);
 static const uint16_t BANNER_WARN_FG = C565(0x1a, 0x00, 0x02);
 static const uint16_t BANNER_OK_FG   = C565(0x04, 0x22, 0x0f);
 

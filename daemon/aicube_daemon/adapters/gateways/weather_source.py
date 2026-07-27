@@ -1,14 +1,12 @@
-# 天气模块：IP 定位 + Open-Meteo（免费、无 key）
-# 在所有页面共用的左上角状态栏显示（见 CONTEXT.md）。由 daemon 拉取、随状态推送，
-# 摆件保持哑终端——换气象源不用重烧固件。
+# 驱动：天气数据源（Open-Meteo + IP 定位）
+# IP 定位 + Open-Meteo（免费、无 key）。只负责「拉一次天气」这件网络 I/O，
+# 定时刷新/缓存/失败保留旧值在适配器层（WeatherGateway）。
 # 注意：开代理时 IP 定位到的是代理出口城市，config.FIXED_LOCATION 可手动锁定。
 
 import json
-import threading
-import time
 import urllib.request
 
-from . import config
+from ... import config
 
 # WMO 天气码 → 中文现象（Open-Meteo 用 WMO 标准码）
 _WMO = {
@@ -30,19 +28,8 @@ def _get_json(url: str) -> dict:
         return json.loads(resp.read())
 
 
-class WeatherService:
-    """后台线程定期刷新，get() 随时返回最近一次成功的数据（可能为 None）"""
-
-    def __init__(self):
-        self._lock = threading.Lock()
-        self._data = None  # dict 或 None（Python 3.9 兼容，不用 | 联合类型标注）
-        threading.Thread(target=self._loop, daemon=True, name="weather").start()
-
-    def get(self):
-        with self._lock:
-            return self._data
-
-    def _locate(self) -> tuple[float, float, str]:
+class OpenMeteoSource:
+    def _locate(self):
         if config.FIXED_LOCATION:
             return config.FIXED_LOCATION
         geo = _get_json("http://ip-api.com/json/?lang=zh-CN&fields=status,city,lat,lon")
@@ -50,7 +37,8 @@ class WeatherService:
             raise RuntimeError(f"IP 定位失败: {geo}")
         return geo["lat"], geo["lon"], geo.get("city", "")
 
-    def _fetch(self) -> dict:
+    def fetch(self) -> dict:
+        """拉一次天气，失败抛异常（由上层决定重试与保留旧值）。"""
         lat, lon, city = self._locate()
         w = _get_json(
             "https://api.open-meteo.com/v1/forecast"
@@ -68,17 +56,3 @@ class WeatherService:
             "tmax": round((daily.get("temperature_2m_max") or [0])[0]),
             "tmin": round((daily.get("temperature_2m_min") or [0])[0]),
         }
-
-    def _loop(self):
-        while True:
-            try:
-                data = self._fetch()
-                with self._lock:
-                    self._data = data
-                print(f"[weather] {data['city']} {data['desc']} {data['temp']}°C "
-                      f"({data['tmin']}~{data['tmax']}°C)")
-                time.sleep(config.WEATHER_REFRESH)
-            except Exception as e:
-                # 失败保留旧数据（旧天气比没天气强），短间隔重试
-                print(f"[weather] 刷新失败，{config.WEATHER_RETRY}s 后重试: {e}")
-                time.sleep(config.WEATHER_RETRY)

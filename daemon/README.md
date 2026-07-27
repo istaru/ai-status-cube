@@ -29,32 +29,49 @@ Grok       ──（占位，未安装）─────────────
 Gemini CLI ──~/.gemini/tmp 活动判定─────────┘
 ```
 
-### 代码组织
+### 代码组织（Clean Architecture 分层）
+
+依赖规则：源代码依赖只能从外向内。内层不认识外层，跨层调用一律走
+`use_cases/interfaces.py` 里的抽象接口，具体实现由 `frameworks/dependencies.py`
+（组合根）注入。
 
 ```
 aicube_daemon/
-  main.py       — 主循环：接线与节拍，每 PUSH_INTERVAL 秒采集 → FrameData → 推送
-  frame.py      — 状态帧权威定义：FrameBuilder.__call__(FrameData) 组装帧，
-                  FrameData 是 6 个命名域的数据类（now/dt/tools/weather/system/chat）
-  models.py     — 领域模型：ToolStatus / SessionInfo / CollectorState.aggregate()（三线程编排）
-  config.py     — 全局配置（端口/阈值/路径）
-  server.py     — 网络层：TCP 推送 / HTTP 接收 / UDP 发现广播
-  procutil.py   — 跨平台进程检测
-  chat.py       — 对话字幕服务
-  weather.py    — 天气模块（Open-Meteo，无 key）
-  sysmon.py     — 系统监控：SysMonService（实例方法采样，无模块级全局状态）
-  collectors/
-    __init__.py — Collector ABC
-    claude.py   — Claude Code 采集器
-    codex.py    — Codex CLI 采集器
-    gemini.py   — Gemini CLI 采集器（按公开数据布局预实现）
-    grok.py     — 占位插件
-  __init__.py   — 包入口
-  __main__.py   — python3 -m aicube_daemon
+  config.py        — 全局配置（端口/阈值/路径）；只被 adapters/frameworks 读取，
+                     内层(entities/use_cases)不 import，阈值经 FrameSettings 等注入
+  main.py / __main__.py — 入口薄壳（python3 -m aicube_daemon [publish]）
+
+  entities/        ① 企业业务规则（纯逻辑，零 I/O、零时钟、不 import config）
+    tool_status.py      — ToolStatus / SessionInfo
+    collector_state.py  — CollectorState.aggregate()：清理过期→推导状态→表情
+    display_rules.py    — brightness_for / pick_page / BatteryBanner（横幅滞回）
+    chat_log.py         — 字幕聚合状态机（无锁、无时钟）
+    firmware_release.py — 「算不算发布过」「帧字段长什么样」的规则
+
+  use_cases/       ② 业务用例 + 接口定义（只依赖 entities + interfaces）
+    interfaces.py       — 抽象接口（端口）＝依赖倒置边界
+    build_state_frame.py— 组一帧（firmware 字段/阈值经端口与 FrameSettings 注入）
+    run_loop.py         — 主循环节拍：采集→组帧→推送
+    ingest.py           — 接收 statusline / 报错 / 字幕三条入站
+    publish_firmware.py — 发布固件
+
+  adapters/        ③ 接口适配器（格式转换 + 具体实现，实现 interfaces）
+    controllers/        — 入站 HTTP：ingest/device 控制器 + HTTP 服务器
+    repositories/       — 数据源与固件持久化：firmware_catalog / firmware_store
+    collectors/         — 各工具采集器 + collector_group（数据源）
+    gateways/           — 外部/系统网关：weather / sysmon / process / clock（网关 + 原始 I/O 同处）
+    services/           — 其他服务：push_service / beacon_service / chat_service / frame_serializer
+
+  frameworks/      ④ 框架配置与应用组装
+    dependencies.py     — 依赖注入工厂（组合根）：唯一装配 ③→② 并运行的地方
 
 tests/
-  test_frame.py — 状态帧契约与展示决策的回归防线
+  unit/            — 只测 entities 与 use_cases（test_frame.py）
+  integration/     — 测 adapters 层（test_collector_group.py）
 ```
+
+> 注：截图式标准布局里 `adapters/` 还常有 `models.py`（ORM）；本项目不落数据库，
+> 故省略。`repositories/` 在这里承载固件产物的读写（最贴近 Repository 语义）。
 
 - **Claude**：`hooks/claude-statusline-forward.sh` 已挂入 `~/.claude/settings.json`
   的 `statusLine`，每次刷新把 JSON 异步转发给 daemon（daemon 不在也不影响显示）。
@@ -111,10 +128,10 @@ curl -s -X POST http://127.0.0.1:8463/event \
 
 ## 推送协议（状态帧）
 
-TCP :8462 上每秒推一行 JSON（换行分隔）。**权威定义在 `aicube_daemon/frame.py`
-的 `FrameBuilder._assemble()`**（全部字段在同一处组装），字段形状由
-`tests/test_frame.py` 的契约测试锁定。入口是 `builder(FrameData(...))` 或向后
-兼容的 `builder.tick(...)`。速查：
+TCP :8462 上每秒推一行 JSON（换行分隔）。**权威定义在
+`aicube_daemon/use_cases/build_state_frame.py` 的 `BuildStateFrame._assemble()`**
+（全部字段在同一处组装），字段形状由 `tests/test_frame.py` 的契约测试锁定。
+入口是 `build_frame(FrameData(...))` 或向后兼容的 `build_frame.tick(...)`。速查：
 
 | 字段 | 类型 | 含义 |
 |---|---|---|
@@ -159,9 +176,13 @@ cd ../daemon && python3 -m aicube_daemon publish  # 再发布（零参数）
 
 ## 测试
 
+包内无 `__init__.py`（Python 3.9+ 隐式命名空间包），`unittest discover` 从 `tests`
+往下递归子目录时找不到测试——分别指向 `unit/` 与 `integration/` 两条命令跑：
+
 ```bash
 cd daemon
-python3 -m unittest discover -s tests   # 状态帧契约与展示决策的回归防线
+python3 -m unittest discover -s tests/unit          # 状态帧契约与展示决策的回归防线
+python3 -m unittest discover -s tests/integration    # 采集器组的轮询与事件路由
 ```
 
 ## 配置

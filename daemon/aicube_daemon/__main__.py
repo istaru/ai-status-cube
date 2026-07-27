@@ -5,13 +5,11 @@
 
 import sys
 
-from .main import run
+from .frameworks.dependencies import make_publish_firmware, run
 
 if len(sys.argv) > 1 and sys.argv[1] == "publish":
-    from .firmware_dist import publish
-
     source = sys.argv[2] if len(sys.argv) > 2 else None
-    info = publish(source)
+    info = make_publish_firmware()(source)
     print(f"[ota] 已发布 {info['version']}")
     print(f"      SHA256 {info['sha256']}")
     print(f"      大小   {info['size'] / 1024:.0f}KB")

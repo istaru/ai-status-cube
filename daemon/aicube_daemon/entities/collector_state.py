@@ -1,41 +1,11 @@
-# 领域模型：工具状态（Tool Status）
-# 语义见项目根目录 CONTEXT.md：
-#   多会话时取「最近活跃会话」的模型与上下文，附会话数角标；
-#   状态灯只要任一会话工作中即为工作中。
-
-import time
+# 领域实体：采集器会话集合的聚合规则（Collector State）
+# 一个采集器插件维护的会话集合，「清理过期 → 推导状态 → 推导表情」这套
+# 企业业务规则统一在这里实现。纯逻辑，不碰进程/文件/网络——是否存活、
+# 各阈值都由外层（用例/适配器）注入。
 
 from dataclasses import dataclass, field
 
-
-@dataclass
-class SessionInfo:
-    """某工具的一个会话快照"""
-    session_id: str
-    last_update: float = 0.0   # 该会话最后一次产生状态更新的 Unix 时间
-    model: str = ""
-    context_pct: int = 0       # 上下文占用百分比 0-100
-
-
-@dataclass
-class ToolStatus:
-    """摆件上一行的内容"""
-    tool: str                  # claude / codex / grok / gemini
-    status: str = "offline"    # working / idle / offline
-    model: str = ""
-    context_pct: int = 0
-    sessions: int = 0          # 会话数角标
-    mood: str = "sleep"        # 机器人表情：work / sleep / sweat / error（A8）
-
-    def to_dict(self) -> dict:
-        return {
-            "id": self.tool,
-            "status": self.status,
-            "model": self.model,
-            "context_pct": self.context_pct,
-            "sessions": self.sessions,
-            "mood": self.mood,
-        }
+from .tool_status import ToolStatus
 
 
 @dataclass
@@ -48,14 +18,13 @@ class CollectorState:
     def aggregate(self, now: float, working_window: float, expire: float,
                   process_alive: bool, sweat_pct: int = 80) -> ToolStatus:
         """聚合：清理过期会话 → 推导状态 → 推导表情"""
-        self._cleanup_expired(expire)
+        self._cleanup_expired(now, expire)
         st = self._derive_status(now, working_window, process_alive)
         st.mood = self._derive_mood(now, st.status, st.context_pct, sweat_pct)
         return st
 
-    def _cleanup_expired(self, expire: float):
-        """移除超过 expire 秒无更新的会话"""
-        now = time.time()
+    def _cleanup_expired(self, now: float, expire: float):
+        """移除超过 expire 秒无更新的会话（时间由调用方注入，实体不读时钟）"""
         for sid in [s for s, info in self.sessions.items()
                     if now - info.last_update > expire]:
             del self.sessions[sid]

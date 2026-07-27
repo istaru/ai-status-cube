@@ -40,7 +40,7 @@ _避免_：状态灯、红绿灯、标志/logo（旧方案，已被机器人动�
 _避免_：状态（status 指 工作中/空闲/未运行，表情是叠加在状态之上的展示层推导值）
 
 **状态帧（State Frame）**：
-采集器每秒推给摆件的那条 JSON——两端之间的显示契约。「推什么」的全部展示决策（页面决策、电量横幅滞回、背光亮度、工具过滤、帧组装）都住在 `daemon/aicube_daemon/frame.py` 的 `FrameBuilder` 里，字段形状由契约测试锁定；主循环只负责接线与节拍。
+采集器每秒推给摆件的那条 JSON——两端之间的显示契约。「推什么」的全部展示决策（页面决策、电量横幅滞回、背光亮度、工具过滤、帧组装）都住在 `daemon/aicube_daemon/use_cases/build_state_frame.py` 的 `BuildStateFrame` 里（规则本身在 `entities/display_rules.py`），字段形状由契约测试锁定；主循环只负责接线与节拍。daemon 采用 Clean Architecture 分层（entities / use_cases / adapters{controllers,repositories,collectors,gateways,services} / frameworks 组合根），依赖只由外向内，详见 `daemon/README.md`。
 _避免_：消息、事件（帧是全量快照，不是增量事件，摆件断线重连收到下一帧即恢复完整画面）
 
 **采集器插件（Collector）**：

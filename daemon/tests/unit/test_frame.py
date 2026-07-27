@@ -1,5 +1,6 @@
 # 状态帧模块（frame.py）的单元测试——协议帧的回归防线。
-# 运行：cd daemon && python3 -m unittest discover -s tests
+# 运行：cd daemon && python3 -m unittest discover -s tests/unit
+# （包内无 __init__.py，从 tests 顶层 discover 递归不进子目录，需分别指定）
 # 仅用标准库 unittest，守住 daemon 零依赖承诺。
 
 import datetime
@@ -9,11 +10,35 @@ import unittest
 from pathlib import Path
 
 from aicube_daemon import config
-from aicube_daemon.frame import FrameBuilder, FrameData, brightness_for, pick_page
-from aicube_daemon.models import ToolStatus
+from aicube_daemon.adapters.repositories.firmware_catalog import DiskFirmwareCatalog
+from aicube_daemon.adapters.repositories.firmware_store import DiskFirmwareStore
+from aicube_daemon.entities.display_rules import brightness_for, pick_page
+from aicube_daemon.entities.tool_status import ToolStatus
+from aicube_daemon.use_cases.build_state_frame import (BuildStateFrame, FrameData,
+                                                       FrameSettings)
 
 NOON = datetime.datetime(2026, 7, 15, 12, 0)    # 周三白天
 NIGHT = datetime.datetime(2026, 7, 15, 1, 30)   # 深夜
+
+
+def _settings() -> FrameSettings:
+    """用 config 的默认阈值构造，与线上组合根注入的一致。"""
+    return FrameSettings(
+        night_start=config.NIGHT_START, night_end=config.NIGHT_END,
+        brightness_day=config.BRIGHTNESS_DAY, brightness_night=config.BRIGHTNESS_NIGHT,
+        battery_low=config.BATTERY_LOW, battery_low_clear=config.BATTERY_LOW_CLEAR)
+
+
+def make_builder(now: float = 0.0) -> BuildStateFrame:
+    """组帧用例 + 磁盘固件目录（读 config.FIRMWARE_DIST_DIR，测试可临时替换）。
+    now 形参仅为兼容旧调用点，用例本身已不吃时钟。"""
+    return BuildStateFrame(DiskFirmwareCatalog(DiskFirmwareStore()), _settings())
+
+
+def _brightness(hour: int) -> int:
+    """按 config 阈值调纯函数 brightness_for（实体不再 import config）。"""
+    return brightness_for(hour, config.NIGHT_START, config.NIGHT_END,
+                          config.BRIGHTNESS_DAY, config.BRIGHTNESS_NIGHT)
 
 
 def _tool(status="working", **kw):
@@ -28,11 +53,11 @@ def _system(pct=88, plugged=True, charging=False):
 
 class TestBrightness(unittest.TestCase):
     def test_白天全亮_夜间降档(self):
-        self.assertEqual(brightness_for(12), config.BRIGHTNESS_DAY)
-        self.assertEqual(brightness_for(22), config.BRIGHTNESS_DAY)
+        self.assertEqual(_brightness(12), config.BRIGHTNESS_DAY)
+        self.assertEqual(_brightness(22), config.BRIGHTNESS_DAY)
         for hour in (23, 0, 3, 6):
-            self.assertEqual(brightness_for(hour), config.BRIGHTNESS_NIGHT)
-        self.assertEqual(brightness_for(config.NIGHT_END), config.BRIGHTNESS_DAY)
+            self.assertEqual(_brightness(hour), config.BRIGHTNESS_NIGHT)
+        self.assertEqual(_brightness(config.NIGHT_END), config.BRIGHTNESS_DAY)
 
 
 class TestPickPage(unittest.TestCase):
@@ -45,7 +70,7 @@ class TestPickPage(unittest.TestCase):
 
 class TestBanner(unittest.TestCase):
     def test_低电滞回_回升到阈值以上才消失(self):
-        fb = FrameBuilder()
+        fb = make_builder()
         low = config.BATTERY_LOW
         frame = fb.tick(0, NOON, [], None, _system(pct=low, plugged=False), None)
         self.assertEqual(frame["alert"]["level"], "warn")
@@ -58,7 +83,7 @@ class TestBanner(unittest.TestCase):
         self.assertIsNone(frame["alert"])
 
     def test_插电立即解除低电_充满提示拔线(self):
-        fb = FrameBuilder()
+        fb = make_builder()
         fb.tick(0, NOON, [], None, _system(pct=10, plugged=False), None)
         frame = fb.tick(1, NOON, [], None, _system(pct=10, plugged=True), None)
         self.assertIsNone(frame["alert"])
@@ -66,7 +91,7 @@ class TestBanner(unittest.TestCase):
         self.assertEqual(frame["alert"]["level"], "ok")
 
     def test_无电池无横幅(self):
-        fb = FrameBuilder()
+        fb = make_builder()
         frame = fb.tick(0, NOON, [], None, {"cpu": 1, "battery": None}, None)
         self.assertIsNone(frame["alert"])
 
@@ -85,7 +110,7 @@ class TestFirmwareField(unittest.TestCase):
         self._tmp.cleanup()
 
     def _frame(self):
-        return FrameBuilder(now=0).tick(0, NOON, [_tool()], None, None, None)
+        return make_builder(now=0).tick(0, NOON, [_tool()], None, None, None)
 
     def test_没发布过时为None(self):
         self.assertIsNone(self._frame()["firmware"])
@@ -113,7 +138,7 @@ class TestFirmwareField(unittest.TestCase):
 class TestTick(unittest.TestCase):
     def test_帧字段形状稳定(self):
         # 协议契约：字段集合与关键类型不许悄悄变——固件按这个解析
-        frame = FrameBuilder(now=0).tick(0, NOON, [_tool()], None, None, None)
+        frame = make_builder(now=0).tick(0, NOON, [_tool()], None, None, None)
         self.assertEqual(
             sorted(frame),
             ["alert", "brightness", "chat", "date", "date_ascii", "date_full",
@@ -132,29 +157,29 @@ class TestTick(unittest.TestCase):
             ["context_pct", "id", "model", "mood", "sessions", "status"])
 
     def test_离线工具不占行(self):
-        frame = FrameBuilder(now=0).tick(
+        frame = make_builder(now=0).tick(
             0, NOON, [_tool(), _tool(status="offline")], None, None, None)
         self.assertEqual(len(frame["tools"]), 1)
 
     def test_AI工具空闲时仍保持总览页(self):
-        fb = FrameBuilder(now=0)
+        fb = make_builder(now=0)
         self.assertEqual(fb.tick(0, NOON, [_tool()], None, None, None)["page"],
                          "overview")
         self.assertEqual(fb.tick(9999, NIGHT, [_tool(status="idle")],
                                  None, None, None)["page"], "overview")
 
     def test_没有AI和对话时屏保是默认页(self):
-        frame = FrameBuilder(now=0).tick(0, NOON, [], None, None, None)
+        frame = make_builder(now=0).tick(0, NOON, [], None, None, None)
         self.assertEqual(frame["page"], "saver")
 
     def test_对话字幕页凌驾一切(self):
         chat = {"state": "speaking", "lines": []}
-        frame = FrameBuilder(now=0).tick(0, NIGHT, [], None, None, chat)
+        frame = make_builder(now=0).tick(0, NIGHT, [], None, None, chat)
         self.assertEqual(frame["page"], "chat")
         self.assertEqual(frame["chat"], chat)
 
     def test_夜间帧_亮度与屏保联动(self):
-        frame = FrameBuilder(now=0).tick(0, NIGHT, [], None, None, None)
+        frame = make_builder(now=0).tick(0, NIGHT, [], None, None, None)
         self.assertEqual(frame["brightness"], config.BRIGHTNESS_NIGHT)
         self.assertEqual(frame["page"], "saver")
 
@@ -164,7 +189,7 @@ class TestTick(unittest.TestCase):
         # __init__，main.py 一启动就 TypeError 崩溃循环。这里锁死这条真实路径。
         data = FrameData(now=0, dt=NOON, tools=[_tool()],
                           weather={"city": "上海"}, system=_system(), chat=None)
-        frame = FrameBuilder(now=0)(data)
+        frame = make_builder(now=0)(data)
         self.assertEqual(frame["weather"], {"city": "上海"})
 
 

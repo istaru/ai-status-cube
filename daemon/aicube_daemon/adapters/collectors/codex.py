@@ -8,12 +8,10 @@
 # 注意：日志格式随 Codex 版本可能变化（当前基于 codex-cli 0.144.x 实测）。
 
 import json
-import time
 
-from . import Collector
-from .. import config
-from ..models import SessionInfo, ToolStatus
-from ..procutil import process_alive
+from .base import Collector
+from ... import config
+from ...entities.tool_status import SessionInfo, ToolStatus
 
 _SCAN_INTERVAL = 2.0
 
@@ -21,11 +19,11 @@ _SCAN_INTERVAL = 2.0
 class CodexCollector(Collector):
     tool = "codex"
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, probe):
+        super().__init__(probe)
         self._last_scan = 0.0
         # 每个文件解析开销不小，按 (mtime, size) 缓存解析结果
-        self._parse_cache: dict[str, tuple[tuple, str, int]] = {}
+        self._parse_cache = {}  # type: dict
 
     def _fresh_files(self, now: float):
         root = config.CODEX_SESSIONS_DIR
@@ -43,7 +41,7 @@ class CodexCollector(Collector):
                     out.append((f, mtime))
         return out
 
-    def _parse(self, path, mtime) -> tuple[str, int]:
+    def _parse(self, path, mtime):
         """返回 (模型名, 上下文百分比)，带缓存"""
         try:
             size = path.stat().st_size
@@ -100,6 +98,6 @@ class CodexCollector(Collector):
             now,
             working_window=config.WORKING_WINDOW,
             expire=config.CODEX_SESSION_FRESH,
-            process_alive=process_alive("codex"),
+            process_alive=self._probe.is_alive("codex"),
             sweat_pct=config.CTX_SWEAT_PCT,
         )

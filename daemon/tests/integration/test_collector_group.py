@@ -1,7 +1,7 @@
 import unittest
 
-from aicube_daemon.collector_group import CollectorGroup
-from aicube_daemon.models import ToolStatus
+from aicube_daemon.adapters.collectors.collector_group import CollectorGroup
+from aicube_daemon.entities.tool_status import ToolStatus
 
 
 class FakeCollector:

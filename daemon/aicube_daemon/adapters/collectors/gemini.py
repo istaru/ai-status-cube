@@ -9,12 +9,10 @@
 # 本采集器只认 tmp/ 下的 CLI 会话，不会把 IDE 数据误判成会话。
 
 import json
-import time
 
-from . import Collector
-from .. import config
-from ..models import SessionInfo, ToolStatus
-from ..procutil import process_alive
+from .base import Collector
+from ... import config
+from ...entities.tool_status import SessionInfo, ToolStatus
 
 _SCAN_INTERVAL = 2.0
 _SETTINGS_TTL = 60.0  # 模型名来自配置文件，变化极少，1 分钟重读一次足够
@@ -23,10 +21,10 @@ _SETTINGS_TTL = 60.0  # 模型名来自配置文件，变化极少，1 分钟重
 class GeminiCollector(Collector):
     tool = "gemini"
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, probe):
+        super().__init__(probe)
         self._last_scan = 0.0
-        self._model_cache: tuple[float, str] = (0.0, "")
+        self._model_cache = (0.0, "")  # type: tuple
 
     def _model(self, now: float) -> str:
         stamp, model = self._model_cache
@@ -73,6 +71,6 @@ class GeminiCollector(Collector):
             now,
             working_window=config.WORKING_WINDOW,
             expire=config.GEMINI_SESSION_FRESH,
-            process_alive=process_alive("gemini"),
+            process_alive=self._probe.is_alive("gemini"),
             sweat_pct=config.CTX_SWEAT_PCT,
         )

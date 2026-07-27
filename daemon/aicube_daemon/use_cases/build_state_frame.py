@@ -1,13 +1,17 @@
-# 状态帧（State Frame）模块：每秒推给摆件的那条 JSON 的唯一权威定义。
-# 「决定推什么」的全部展示决策都住在这里——页面决策、电量横幅滞回、
-# 背光亮度、工具过滤、帧组装；main.run() 只负责接线与节拍。
-# 协议字段速查见 daemon/README.md「推送协议」小节（以本文件的组装代码为准）。
+# 用例：组装状态帧（Build State Frame）
+# 每秒推给摆件的那条 JSON 的唯一权威定义。「决定推什么」的展示决策在这里
+# 编排——页面决策、电量横幅滞回、背光亮度、工具过滤、帧组装。
+# 规则本身住在第①层 entities.display_rules；阈值由 FrameSettings 注入、firmware
+# 字段经 FirmwareCatalog 端口注入——本用例不 import config、不读时钟、不碰磁盘。
+# 协议字段速查见 daemon/README.md。
 
 import datetime
 from dataclasses import dataclass
+from typing import List
 
-from . import config
-from . import firmware_dist
+from ..entities.display_rules import BatteryBanner, brightness_for, pick_page
+from ..entities.tool_status import ToolStatus
+from .interfaces import FirmwareCatalog
 
 WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
 # ASCII 日期：现在只剩开机节日彩蛋在用（固件按 "MM-DD" 开头解析月日），
@@ -15,62 +19,49 @@ WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"
 WEEKDAYS_EN = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
 
 
+@dataclass(frozen=True)
+class FrameSettings:
+    """组帧用到的业务阈值。由组合根从 config 读出、注入进来，
+    使用例与 entities 都不必 import config。"""
+    night_start: int
+    night_end: int
+    brightness_day: int
+    brightness_night: int
+    battery_low: int
+    battery_low_clear: int
+
+
 @dataclass
 class FrameData:
-    """tick() 的单参数输入——把 6 个位置参数包成一个命名域的数据类。
-    所有字段都可选（缺省 None），测试只设置关心的字段即可。"""
+    """BuildStateFrame 的单参数输入——把 6 个位置参数包成一个命名域的数据类。
+    now/dt 由调用方（主循环经 Clock）提供，本用例不读时钟。"""
     now: float = 0.0
     dt: datetime.datetime = None
-    tools: list = None
+    tools: List[ToolStatus] = None
     weather: dict = None
     system: dict = None
     chat: dict = None
 
 
-def brightness_for(hour: int) -> int:
-    """夜间模式（A7）：NIGHT_START~NIGHT_END 之间降背光，其余时段全亮"""
-    night = hour >= config.NIGHT_START or hour < config.NIGHT_END
-    return config.BRIGHTNESS_NIGHT if night else config.BRIGHTNESS_DAY
+class BuildStateFrame:
+    """跨帧状态（横幅滞回锁存）藏在 BatteryBanner 实例里；时间与阈值一律注入。
+    firmware 字段经 FirmwareCatalog 端口取得，本用例不感知磁盘。
 
-
-def pick_page(has_tools: bool) -> str:
-    """常规页面决策：有 AI 工具看总览，无 AI 工具看屏保。"""
-    return "overview" if has_tools else "saver"
-
-
-class FrameBuilder:
-    """跨帧状态（横幅滞回锁存）藏在实例里；时间一律由调用方注入。
-
-    唯一入口：tick(data: FrameData) → 状态帧 dict
+    唯一入口：__call__(data: FrameData) → 状态帧 dict
     """
 
-    def __init__(self, now: float = 0.0):
-        self._battery_low_latched = False  # 低电横幅的滞回锁存
-
-    def _banner(self, system: dict):
-        """电量横幅（A4）：低电用滞回避免在阈值附近闪烁"""
-        bat = (system or {}).get("battery")
-        if not bat:
-            return None
-        if bat["pct"] <= config.BATTERY_LOW and not bat["plugged"]:
-            self._battery_low_latched = True
-        elif bat["plugged"] or bat["pct"] > config.BATTERY_LOW_CLEAR:
-            self._battery_low_latched = False
-        if self._battery_low_latched:
-            return {"level": "warn", "text": f"电量 {bat['pct']}%，请充电"}
-        if bat["pct"] >= 100 and bat["plugged"]:
-            return {"level": "ok", "text": "已充满，请拔充电器"}
-        return None
+    def __init__(self, firmware_catalog: FirmwareCatalog, settings: FrameSettings):
+        self._firmware = firmware_catalog
+        self._settings = settings
+        self._banner = BatteryBanner(settings.battery_low, settings.battery_low_clear)
 
     def tick(self, now: float = 0.0, dt: "datetime.datetime" = None,
              tools: list = None, weather=None, system=None, chat=None):
-        """[[deprecated]] 旧签名保留向后兼容。新代码请用 tick(data: FrameData)。"""
+        """[[deprecated]] 旧签名保留向后兼容。新代码请用 __call__(data: FrameData)。"""
         return self._assemble(now, dt, tools or [], weather, system, chat)
 
     def __call__(self, data: FrameData):
-        """组装一帧。接收 FrameData 单参数。"""
-        if data.dt is None:
-            data.dt = datetime.datetime.now()
+        """组装一帧。接收 FrameData 单参数（dt 必须由调用方提供）。"""
         return self._assemble(
             data.now, data.dt,
             data.tools or [], data.weather, data.system, data.chat)
@@ -78,8 +69,10 @@ class FrameBuilder:
     def _assemble(self, now: float, dt: "datetime.datetime", tools: list,
                   weather, system, chat) -> dict:
         """内部组装，签名与旧 tick 相同"""
+        s = self._settings
         visible = [t for t in tools if t.status != "offline"]
-        brightness = brightness_for(dt.hour)
+        brightness = brightness_for(dt.hour, s.night_start, s.night_end,
+                                    s.brightness_day, s.brightness_night)
         page = pick_page(bool(visible))
         if chat:
             page = "chat"
@@ -99,11 +92,11 @@ class FrameBuilder:
             "tools": [t.to_dict() for t in visible],
             "weather": weather,
             "system": system,
-            "alert": self._banner(system),
+            "alert": self._banner.evaluate(system),
             "chat": chat,
             "brightness": brightness,
             # OTA：已发布固件的 SHA256/大小/版本/端口。没发布过就是 None，
             # 摆件见 None 直接跳过。判定升不升级只看 sha256（内容寻址），
             # version 仅供显示。见 docs/adr/0005-OTA在线升级.md
-            "firmware": firmware_dist.frame_field(),
+            "firmware": self._firmware.frame_field(),
         }

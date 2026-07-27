@@ -1,0 +1,108 @@
+# 抽象端口（Ports）：用例与外部世界之间的依赖倒置边界。
+# 用例只认这些接口；采集器、天气、系统、网络推送等具体实现都在第③/④层，
+# 由组合根注入。依赖方向因此永远由外向内——外层实现内层定义的接口。
+
+from abc import ABC, abstractmethod
+from typing import List, Optional
+
+from ..entities.tool_status import ToolStatus
+
+
+class Clock(ABC):
+    """时钟端口：用例不直接读系统时间，「现在几点」「歇一会」都经这里注入。"""
+
+    @abstractmethod
+    def now(self) -> float:
+        """当前 Unix 时间（秒）。"""
+        ...
+
+    @abstractmethod
+    def now_dt(self):
+        """当前本地 datetime（用于组帧里的日期/时间字段）。"""
+        ...
+
+    @abstractmethod
+    def sleep(self, seconds: float) -> None:
+        """阻塞 seconds 秒（主循环节拍）。"""
+        ...
+
+
+class ProcessProbe(ABC):
+    """判断某个 CLI 工具是否在运行。采集器依赖它，实现在第③层 gateways。"""
+
+    @abstractmethod
+    def is_alive(self, name: str) -> bool:
+        ...
+
+
+class ToolStatusFeed(ABC):
+    """按摆件槽位顺序给出各 AI 工具当前状态。"""
+
+    @abstractmethod
+    def poll(self, now: float) -> List[ToolStatus]:
+        ...
+
+
+class ToolStatusRegistry(ToolStatusFeed):
+    """在 Feed 之上，额外接收把外部事件路由给对应工具的能力。"""
+
+    @abstractmethod
+    def ingest_statusline(self, payload: dict) -> bool:
+        ...
+
+    @abstractmethod
+    def mark_error(self, tool: str, now: float, hold: float) -> bool:
+        ...
+
+
+class WeatherProvider(ABC):
+    """左上角状态栏的天气数据源，拿不到时返回 None。"""
+
+    @abstractmethod
+    def get(self) -> Optional[dict]:
+        ...
+
+
+class SystemMonitor(ABC):
+    """CPU / 内存 / 网速 / 电池快照，拿不到时返回 None。"""
+
+    @abstractmethod
+    def get(self) -> Optional[dict]:
+        ...
+
+
+class ChatFeed(ABC):
+    """对话字幕页数据源：进行中给字幕、静默超时给 None。"""
+
+    @abstractmethod
+    def get(self, now: float) -> Optional[dict]:
+        ...
+
+    @abstractmethod
+    def ingest(self, payload: dict) -> bool:
+        ...
+
+
+class FirmwareCatalog(ABC):
+    """已发布固件目录：给出状态帧的 firmware 字段，没发布过返回 None。"""
+
+    @abstractmethod
+    def frame_field(self) -> Optional[dict]:
+        ...
+
+
+class StatePublisher(ABC):
+    """把组好的一帧状态推给所有已连接的摆件。"""
+
+    @abstractmethod
+    def broadcast(self, frame: dict) -> None:
+        ...
+
+
+class FirmwareStore(ABC):
+    """固件产物的持久化：把编译产物登记为「可供摆件升级」，返回 manifest。"""
+
+    @abstractmethod
+    def publish(self, source=None) -> dict:
+        ...
+

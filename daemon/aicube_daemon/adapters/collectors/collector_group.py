@@ -1,11 +1,13 @@
-"""采集器插件组：统一插件创建、轮询顺序与外部事件路由。"""
+"""采集器插件组：把多个 ToolStatusSource 聚合成一个 ToolStatusRegistry。
+统一插件创建、轮询顺序与外部事件路由。具体插件的装配在组合根，不在这里。"""
 
 from collections.abc import Iterable, Sequence
 
-from .models import ToolStatus
+from ...entities.tool_status import ToolStatus
+from ...use_cases.interfaces import ToolStatusRegistry
 
 
-class CollectorGroup:
+class CollectorGroup(ToolStatusRegistry):
     def __init__(self, collectors: Iterable, slots: Sequence[str]):
         self._collectors = {}
         for collector in collectors:
@@ -14,17 +16,7 @@ class CollectorGroup:
             self._collectors[collector.tool] = collector
         self._slots = tuple(slots)
 
-    @classmethod
-    def defaults(cls, slots: Sequence[str]):
-        from .collectors.claude import ClaudeCollector
-        from .collectors.codex import CodexCollector
-        from .collectors.gemini import GeminiCollector
-        from .collectors.grok import GrokCollector
-
-        return cls([ClaudeCollector(), CodexCollector(), GeminiCollector(),
-                    GrokCollector()], slots)
-
-    def poll(self, now: float) -> list[ToolStatus]:
+    def poll(self, now: float):
         return [self._poll_slot(tool, now) for tool in self._slots]
 
     def ingest_statusline(self, payload: dict) -> bool:

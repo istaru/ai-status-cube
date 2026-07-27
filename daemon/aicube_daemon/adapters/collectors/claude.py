@@ -7,17 +7,16 @@
 import threading
 import time
 
-from . import Collector
-from .. import config
-from ..models import SessionInfo, ToolStatus
-from ..procutil import process_alive
+from .base import Collector
+from ... import config
+from ...entities.tool_status import SessionInfo, ToolStatus
 
 
 class ClaudeCollector(Collector):
     tool = "claude"
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, probe):
+        super().__init__(probe)
         self._lock = threading.Lock()
 
     def ingest(self, payload: dict):
@@ -40,6 +39,6 @@ class ClaudeCollector(Collector):
                 now,
                 working_window=config.WORKING_WINDOW,
                 expire=config.SESSION_EXPIRE,
-                process_alive=process_alive("claude"),
+                process_alive=self._probe.is_alive("claude"),
                 sweat_pct=config.CTX_SWEAT_PCT,
             )

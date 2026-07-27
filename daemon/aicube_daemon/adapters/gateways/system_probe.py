@@ -1,16 +1,12 @@
-# 系统监控模块：CPU / 内存 / 实时网速 / 电池
-# 纯标准库，三平台分别走系统自带命令。
-# 采样方法作为 SysMonService 的实例方法，模块级全局状态已消除：
-# _prev_cpu 从 module-level global 移到实例字段。
+# 驱动：系统指标采样（System Probe）
+# CPU / 内存 / 网络字节计数 / 电池，三平台分别走系统自带命令。纯 I/O。
+# 定时循环、网速差分、缓存在适配器层（SysMonGateway）；本类只做单次采样，
+# 唯一持有的状态是 Linux CPU 需要的上次 /proc/stat 快照。
 
 import re
 import subprocess
 import sys
-import threading
-import time
 from pathlib import Path
-
-REFRESH = 2.0
 
 
 def _run(cmd) -> str:
@@ -21,20 +17,13 @@ def _run(cmd) -> str:
         return ""
 
 
-class SysMonService:
+class PlatformSystemProbe:
 
     def __init__(self):
-        self._lock = threading.Lock()
-        self._data = None
         self._prev_cpu = None  # Linux CPU: /proc/stat 两次采样求差
-        threading.Thread(target=self._loop, daemon=True, name="sysmon").start()
-
-    def get(self):
-        with self._lock:
-            return self._data
 
     # ---------- CPU ----------
-    def _cpu_pct(self) -> int:
+    def cpu_pct(self) -> int:
         if sys.platform == "darwin":
             out = _run(["top", "-l", "1", "-n", "0"])
             m = re.search(r"CPU usage:\s*([\d.]+)% user,\s*([\d.]+)% sys", out)
@@ -57,7 +46,7 @@ class SysMonService:
         return 0
 
     # ---------- 内存 ----------
-    def _mem_pct(self) -> int:
+    def mem_pct(self) -> int:
         if sys.platform == "darwin":
             total = int(_run(["sysctl", "-n", "hw.memsize"]) or 0)
             out = _run(["vm_stat"])
@@ -89,7 +78,7 @@ class SysMonService:
         return 0
 
     # ---------- 网速（字节计数器两次采样求差）----------
-    def _net_bytes(self) -> tuple:
+    def net_bytes(self) -> tuple:
         """返回 (总下行字节, 总上行字节)，聚合所有非回环网卡"""
         rx = tx = 0
         if sys.platform == "darwin":
@@ -119,7 +108,7 @@ class SysMonService:
         return rx, tx
 
     # ---------- 电池 ----------
-    def _battery(self):
+    def battery(self):
         """返回 {'pct': 0-100, 'charging': bool, 'plugged': bool} 或 None"""
         if sys.platform == "darwin":
             out = _run(["pmset", "-g", "batt"])
@@ -153,24 +142,3 @@ class SysMonService:
                         "charging": code == 2,
                         "plugged": code in (2, 3, 6, 7, 8, 9)}
         return None
-
-    def _loop(self):
-        prev_net, prev_t = self._net_bytes(), time.time()
-        while True:
-            time.sleep(REFRESH)
-            try:
-                cpu, mem = self._cpu_pct(), self._mem_pct()
-                net, now = self._net_bytes(), time.time()
-                dt = max(now - prev_t, 0.001)
-                down = max(0, (net[0] - prev_net[0]) / dt / 1024)
-                up = max(0, (net[1] - prev_net[1]) / dt / 1024)
-                prev_net, prev_t = net, now
-                data = {
-                    "cpu": cpu, "mem": mem,
-                    "down_kbps": round(down), "up_kbps": round(up),
-                    "battery": self._battery(),
-                }
-                with self._lock:
-                    self._data = data
-            except Exception as e:
-                print(f"[sysmon] 采样失败: {e}")

@@ -132,17 +132,17 @@ cd firmware
 |---|---|---|
 | `tonetest` | `hwtest/tone/` | I2S1 → MAX98357A → 喇叭出声（2026-07-30 已通过） |
 | `mictest` | `hwtest/mic/` | MS4030 → I2S0 录音（串口音量条）+ 录 3 秒到 PSRAM 经功放回放 |
-| `tflitetest` | `hwtest/tflite/` | esp-tflite-micro 在本 Arduino 工程编译链接 + 初始化冒烟（V1' 最大风险点） |
+| `tflitetest` | `hwtest/tflite/` | MicroTFLite 在本 Arduino 工程编译链接 + streaming 算子注册冒烟 |
 
 ```bash
 ~/.venvs/platformio/bin/pio run -e mictest -t upload
 ~/.venvs/platformio/bin/pio device monitor -e mictest
 ```
 
-主固件现已带入 V2' 开发录音上行：启动 `aicube` 后，在串口监视器输入 `v`，固件会
-从 MS4030 录 3 秒 16kHz/16bit/单声道 PCM，经 chunked HTTP POST 到 daemon 的
-`:8463/audio`；daemon 返回 201 后在 `daemon/var/audio/` 留下 WAV。该串口命令是
-microWakeWord 接入前的开发触发器，正式唤醒事件复用同一个 `requestCapture()` 接口。
+主固件现已持续监听 MS4030：16kHz PCM 经 microfrontend 和 `Okay Nabu` 模型做端侧
+唤醒推理；命中后自动录 3 秒，经 chunked HTTP POST 到 daemon 的 `:8463/audio`，
+daemon 返回 201 后在 `daemon/var/audio/` 留下 WAV。串口输入 `v` 仍可跳过模型直接录音，
+用于硬件验收和调试；正式中文模型替换只改构建期模型资产与元数据。
 
 ## 刷机步骤（硬件到货后）
 

@@ -60,8 +60,15 @@ bool installMic() {
 }  // namespace
 
 void VoiceAudioCapture::begin() {
+  micInstalled_ = installMic();
+  if (!micInstalled_) {
+    Serial.println("[voice] 麦克风初始化失败，语音功能不可用");
+    return;
+  }
+  const bool wakeReady = wakeModel_.begin();
   xTaskCreatePinnedToCore(taskEntry, "voice-audio", 8192, this, 1, nullptr, 0);
-  Serial.println("[voice] 音频上行已就绪；串口输入 v 录 3 秒并上传");
+  Serial.printf("[voice] 音频监听已就绪；microWakeWord=%s；串口输入 v 可强制录音\n",
+                wakeReady ? "已启用" : "未启用");
 }
 
 void VoiceAudioCapture::requestCapture() {
@@ -83,8 +90,31 @@ void VoiceAudioCapture::taskLoop() {
       busy_ = true;
       captureAndUpload();
       busy_ = false;
+    } else if (!busy_ && micInstalled_) {
+      listenForWake();
     }
-    vTaskDelay(pdMS_TO_TICKS(20));
+    if (!busy_) vTaskDelay(pdMS_TO_TICKS(2));
+  }
+}
+
+void VoiceAudioCapture::listenForWake() {
+  int32_t raw[kReadFrames];
+  size_t bytesRead = 0;
+  const esp_err_t error = i2s_read(kMicPort, raw, sizeof(raw), &bytesRead,
+                                   portMAX_DELAY);
+  if (error != ESP_OK) {
+    Serial.printf("[voice] 监听读取失败: %s\n", esp_err_to_name(error));
+    return;
+  }
+  int16_t pcm[kReadFrames];
+  const size_t frames = bytesRead / sizeof(int32_t);
+  for (size_t i = 0; i < frames; ++i) pcm[i] = convertSample(raw[i]);
+  if (wakeModel_.feed(pcm, frames, millis())) {
+    Serial.println("[wake] 检测到唤醒词，开始录音");
+    busy_ = true;
+    captureAndUpload();
+    wakeModel_.reset();
+    busy_ = false;
   }
 }
 
@@ -106,7 +136,7 @@ void VoiceAudioCapture::captureAndUpload() {
 }
 
 bool VoiceAudioCapture::capture(int16_t *pcm, size_t sampleCount) {
-  if (!installMic()) return false;
+  if (!micInstalled_) return false;
   int32_t raw[kReadFrames];
   size_t written = 0;
   while (written < sampleCount) {
@@ -115,7 +145,6 @@ bool VoiceAudioCapture::capture(int16_t *pcm, size_t sampleCount) {
                                      portMAX_DELAY);
     if (error != ESP_OK) {
       Serial.printf("[voice] I2S0 读取失败: %s\n", esp_err_to_name(error));
-      i2s_driver_uninstall(kMicPort);
       return false;
     }
     const size_t frames = bytesRead / sizeof(int32_t);
@@ -123,7 +152,6 @@ bool VoiceAudioCapture::capture(int16_t *pcm, size_t sampleCount) {
       pcm[written++] = convertSample(raw[i]);
     }
   }
-  i2s_driver_uninstall(kMicPort);
   return true;
 }
 

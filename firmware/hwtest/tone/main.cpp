@@ -29,9 +29,9 @@ constexpr int kPinDin = 17;
 constexpr int kSampleRate = 44100;
 constexpr size_t kChunkFrames = 256;  // 每次喂给 I2S 的帧数
 
-// 音量 30%。MAX98357A 在 8Ω 下满幅约 1.7W(5V) / 0.7W(3V3)，拉满会过驱失真。
+// 音量 60%。MAX98357A 在 8Ω 下满幅约 1.7W(5V) / 0.7W(3V3)，仍可能过驱失真。
 // 排查「到底响不响」时可临时改成 0.90f + 方波，同音量下比正弦响得多。
-constexpr float kAmplitude = 0.30f;
+constexpr float kAmplitude = 0.60f;
 constexpr bool kUseSquare = false;
 
 int16_t g_chunk[kChunkFrames * 2];  // 立体声交织，左右写同一份（功放是单声道）

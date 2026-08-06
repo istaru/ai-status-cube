@@ -215,7 +215,7 @@ def frame_field():
 | 端口 | 绑定 | 用途 |
 |---|---|---|
 | TCP `8462` | — | 状态帧推送（采集器 → 摆件，**单向**） |
-| HTTP `8463` | `127.0.0.1` | statusline / `/chat` / `/event` 打点，**只收本机**，不为 OTA 暴露 |
+| HTTP `8463` | `0.0.0.0` | 本机 statusline / `/chat` / `/event` 打点（非本机拒绝）+ 局域网 `/audio` PCM 上行 |
 | UDP `8464` | 广播 | 采集器发现信标，魔数 `AICUBE1`，每 2 秒一次 |
 | HTTP `8465` | `0.0.0.0` | 设备口：`GET /firmware.bin`、`POST /device`（摆件要够得着） |
 

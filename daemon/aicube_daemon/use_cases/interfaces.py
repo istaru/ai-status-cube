@@ -83,6 +83,14 @@ class ChatFeed(ABC):
         ...
 
 
+class AudioFeed(ABC):
+    """语音 PCM 上行端口：适配器负责校验后保存或交给 ASR。"""
+
+    @abstractmethod
+    def ingest(self, pcm: bytes, headers: dict):
+        ...
+
+
 class FirmwareCatalog(ABC):
     """已发布固件目录：给出状态帧的 firmware 字段，没发布过返回 None。"""
 
@@ -105,4 +113,3 @@ class FirmwareStore(ABC):
     @abstractmethod
     def publish(self, source=None) -> dict:
         ...
-

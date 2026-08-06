@@ -2,7 +2,7 @@
 # HTTP 控制器把解析好的载荷交给这些用例；用例只认端口，不认 HTTP。
 # 三条入站：Claude statusLine、报错打点、对话字幕。
 
-from .interfaces import ChatFeed, ToolStatusRegistry
+from .interfaces import AudioFeed, ChatFeed, ToolStatusRegistry
 
 
 class IngestStatusLine:
@@ -33,3 +33,13 @@ class IngestChat:
 
     def __call__(self, payload: dict) -> bool:
         return self._chat.ingest(payload)
+
+
+class IngestAudio:
+    """把一段原始 PCM 交给音频端口。"""
+
+    def __init__(self, audio: AudioFeed):
+        self._audio = audio
+
+    def __call__(self, pcm: bytes, headers: dict):
+        return self._audio.ingest(pcm, headers)

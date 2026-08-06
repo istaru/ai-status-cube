@@ -24,8 +24,9 @@ nc 127.0.0.1 8462
 
 ```
 Claude Code ──statusLine 钩子──▶ HTTP :8463 ─┐
-Codex CLI  ──~/.codex 会话日志解析──────────┤──▶ 聚合 ──▶ TCP :8462 推送 ──▶ 摆件
-Grok       ──（占位，未安装）───────────────┤         └──▶ UDP :8464 发现广播
+摆件 PCM 录音 ──/audio──────────────────────┤──▶ 聚合 ──▶ TCP :8462 推送 ──▶ 摆件
+Codex CLI  ──~/.codex 会话日志解析──────────┤         └──▶ UDP :8464 发现广播
+Grok       ──（占位，未安装）───────────────┤
 Gemini CLI ──~/.gemini/tmp 活动判定─────────┘
 ```
 
@@ -47,12 +48,13 @@ aicube_daemon/
     display_rules.py    — brightness_for / pick_page / BatteryBanner（横幅滞回）
     chat_log.py         — 字幕聚合状态机（无锁、无时钟）
     firmware_release.py — 「算不算发布过」「帧字段长什么样」的规则
+    audio.py            — PCM 格式与时长边界
 
   use_cases/       ② 业务用例 + 接口定义（只依赖 entities + interfaces）
     interfaces.py       — 抽象接口（端口）＝依赖倒置边界
     build_state_frame.py— 组一帧（firmware 字段/阈值经端口与 FrameSettings 注入）
     run_loop.py         — 主循环节拍：采集→组帧→推送
-    ingest.py           — 接收 statusline / 报错 / 字幕三条入站
+    ingest.py           — 接收 statusline / 报错 / 字幕 / 音频四条入站
     publish_firmware.py — 发布固件
 
   adapters/        ③ 接口适配器（格式转换 + 具体实现，实现 interfaces）
@@ -60,7 +62,8 @@ aicube_daemon/
     repositories/       — 数据源与固件持久化：firmware_catalog / firmware_store
     collectors/         — 各工具采集器 + collector_group（数据源）
     gateways/           — 外部/系统网关：weather / sysmon / process / clock（网关 + 原始 I/O 同处）
-    services/           — 其他服务：push_service / beacon_service / chat_service / frame_serializer
+    services/           — 其他服务：push_service / beacon_service / chat_service /
+                         audio_service / frame_serializer
 
   frameworks/      ④ 框架配置与应用组装
     dependencies.py     — 依赖注入工厂（组合根）：唯一装配 ③→② 并运行的地方
@@ -126,6 +129,39 @@ curl -s -X POST http://127.0.0.1:8463/event \
   -d '{"tool": "claude", "event": "error"}'
 ```
 
+## 语音 PCM 上行（V2' 第一条垂直切片）
+
+daemon 已实现 `POST /audio`，端口仍是 `:8463`，监听局域网地址供摆件上传；
+`/statusline`、`/event`、`/chat` 仍只接受本机请求。请求体是原始
+PCM，可用 `Content-Length` 或 HTTP chunked 传输，必须带以下请求头：
+
+```text
+Content-Type: audio/pcm
+X-Audio-Sample-Rate: 16000
+X-Audio-Channels: 1
+X-Audio-Sample-Width: 2
+```
+
+每次最多 8 秒（256000 字节）。daemon 会把 PCM 封装成 16kHz/16bit/单声道 WAV，
+保存到 `daemon/var/audio/`，并返回音频 ID、字节数和时长；该目录已被 gitignore，
+仅供后续 whisper.cpp 调试使用。当前尚未接入 ASR、意图分发或回答文本下行。
+
+本地用一小段 PCM 验证接口：
+
+```bash
+python3 - <<'PY'
+import urllib.request
+
+pcm = b"\0\0" * 1600
+request = urllib.request.Request("http://127.0.0.1:8463/audio", data=pcm, method="POST")
+request.add_header("Content-Type", "audio/pcm")
+request.add_header("X-Audio-Sample-Rate", "16000")
+request.add_header("X-Audio-Channels", "1")
+request.add_header("X-Audio-Sample-Width", "2")
+print(urllib.request.urlopen(request).read().decode())
+PY
+```
+
 ## 推送协议（状态帧）
 
 TCP :8462 上每秒推一行 JSON（换行分隔）。**权威定义在
@@ -171,8 +207,9 @@ cd ../daemon && python3 -m aicube_daemon publish  # 再发布（零参数）
 上报这条是必需的：状态帧那条 TCP 是**单向**的（daemon → 摆件），没有它就无法
 知道升级到底成没成、还是悄悄回滚了。采集器终端会直接打印结果。
 
-`HTTP_INGEST_PORT`（:8463）保持绑 `127.0.0.1` 不变——它只收本机的 statusline
-钩子，不该为了 OTA 暴露到局域网。
+`HTTP_INGEST_PORT`（:8463）同时承载本机打点和摆件 `/audio`。服务监听局域网以便摆件
+上传，但 `/statusline`、`/event`、`/chat` 会拒绝非本机来源；音频接口是唯一的局域网
+入口。OTA 仍使用独立的 `:8465`。
 
 ## 测试
 

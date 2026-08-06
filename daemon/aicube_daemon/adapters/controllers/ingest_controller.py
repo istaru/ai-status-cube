@@ -8,10 +8,12 @@ from ... import config
 
 
 class IngestController:
-    def __init__(self, ingest_statusline, mark_error, ingest_chat):
+    def __init__(self, ingest_statusline, mark_error, ingest_chat,
+                 ingest_audio=None):
         self._ingest_statusline = ingest_statusline
         self._mark_error = mark_error
         self._ingest_chat = ingest_chat
+        self._ingest_audio = ingest_audio
 
     def statusline(self, payload: dict) -> bool:
         return self._ingest_statusline(payload)
@@ -27,3 +29,8 @@ class IngestController:
         # {"state": "listening|thinking|speaking", "role": "user|assistant",
         #  "text": "..."} → 摆件切到字幕页并滚动显示
         return self._ingest_chat(payload)
+
+    def audio(self, pcm: bytes, headers: dict):
+        if self._ingest_audio is None:
+            return None
+        return self._ingest_audio(pcm, headers)

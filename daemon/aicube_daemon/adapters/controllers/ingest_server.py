@@ -1,20 +1,72 @@
 # 驱动：HTTP 接收端（HTTP Ingest Server）
-# 绑 127.0.0.1，只收本机脚本/钩子的入站：
+# 监听局域网：/audio 接收摆件 PCM；其他入站仍只接受本机脚本/钩子：
 #   POST /statusline  Claude statusLine 钩子
 #   POST /event       报错事件打点（A8 表情）
 #   POST /chat        对话字幕（A6）
+#   POST /audio       16kHz/16bit/单声道 PCM（V2'）
 # 只负责 HTTP 收发与路由，业务交给注入的 controller（适配器）；
 # controller 返回 True/False，driver 据此映射 HTTP 状态码。
 
 import json
+import ipaddress
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ... import config
 
 
-def start_ingest_server(controller):
-    """controller 需提供 statusline/event/chat 三个方法，各返回 bool。"""
+def _read_exact(stream, length):
+    chunks = []
+    remaining = length
+    while remaining:
+        chunk = stream.read(remaining)
+        if not chunk:
+            raise ValueError("请求体提前结束")
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
+
+
+def _read_chunked(stream, max_bytes):
+    chunks = []
+    total = 0
+    while True:
+        line = stream.readline(8192)
+        if not line:
+            raise ValueError("chunked 请求体提前结束")
+        try:
+            size = int(line.split(b";", 1)[0].strip(), 16)
+        except ValueError as exc:
+            raise ValueError("chunk 大小无效") from exc
+        if size == 0:
+            while stream.readline(8192) not in (b"\r\n", b"\n", b""):
+                pass
+            return b"".join(chunks)
+        total += size
+        if total > max_bytes:
+            raise ValueError("请求体超过允许大小")
+        chunks.append(_read_exact(stream, size))
+        if _read_exact(stream, 2) != b"\r\n":
+            raise ValueError("chunk 缺少结束符")
+
+
+def _read_body(handler, max_bytes=None):
+    transfer_encoding = handler.headers.get("Transfer-Encoding", "").lower()
+    if "chunked" in transfer_encoding:
+        if max_bytes is None:
+            max_bytes = 1024 * 1024
+        return _read_chunked(handler.rfile, max_bytes)
+    try:
+        length = int(handler.headers.get("Content-Length", "0"))
+    except ValueError as exc:
+        raise ValueError("Content-Length 无效") from exc
+    if length < 0 or max_bytes is not None and length > max_bytes:
+        raise ValueError("请求体超过允许大小")
+    return _read_exact(handler.rfile, length)
+
+
+def start_ingest_server(controller, host=None, port=None):
+    """controller 需提供 statusline/event/chat/audio 方法；返回 HTTP 服务实例。"""
 
     routes = {
         "/statusline": (controller.statusline, 503),
@@ -24,13 +76,33 @@ def start_ingest_server(controller):
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
+            if self.path != "/audio" and not _is_loopback(self.client_address[0]):
+                self.send_error(403)
+                return
+            if self.path == "/audio":
+                try:
+                    body = _read_body(self, config.AUDIO_MAX_BYTES)
+                    receipt = controller.audio(body, dict(self.headers.items()))
+                except ValueError as exc:
+                    self.send_error(400, str(exc))
+                    return
+                if receipt is None:
+                    self.send_error(503)
+                    return
+                payload = json.dumps(receipt.to_dict(), ensure_ascii=False).encode("utf-8")
+                self.send_response(201)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+
             handler = routes.get(self.path)
             if handler is None:
                 self.send_error(404)
                 return
-            length = int(self.headers.get("Content-Length", 0))
             try:
-                payload = json.loads(self.rfile.read(length))
+                payload = json.loads(_read_body(self))
             except (json.JSONDecodeError, ValueError):
                 self.send_error(400)
                 return
@@ -44,6 +116,16 @@ def start_ingest_server(controller):
         def log_message(self, *args):
             pass  # statusline 刷新频繁，不刷屏
 
-    httpd = ThreadingHTTPServer(("127.0.0.1", config.HTTP_INGEST_PORT), Handler)
+    httpd = ThreadingHTTPServer((host or config.HTTP_INGEST_BIND,
+                                 config.HTTP_INGEST_PORT if port is None else port),
+                                Handler)
     threading.Thread(target=httpd.serve_forever,
                      daemon=True, name="http-ingest").start()
+    return httpd
+
+
+def _is_loopback(address):
+    try:
+        return ipaddress.ip_address(address).is_loopback
+    except ValueError:
+        return False

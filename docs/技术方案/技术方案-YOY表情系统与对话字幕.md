@@ -121,7 +121,7 @@ flowchart TD
 | 对话页 | `firmware/src/pages/page_chat.h/.cpp` | 三态表情 + 最近对话滚动 + 共用页脚 |
 | 对话字幕服务 | `daemon/aicube_daemon/chat.py` | `ChatService.ingest/get`，线程安全，静默超时判定 |
 | 采集器插件组 | `daemon/aicube_daemon/collector_group.py` | 按工具槽位轮询，把 statusline 与报错事件路由给正确插件 |
-| HTTP 接收 | `daemon/aicube_daemon/server.py` | `:8463` 绑 `127.0.0.1`，收 `/chat` 与 `/event` |
+| HTTP 接收 | `daemon/aicube_daemon/adapters/controllers/ingest_server.py` | `:8463` 监听局域网；`/chat` 与 `/event` 仍校验本机来源，另收 `/audio` |
 
 ## 5. 代码骨架
 
@@ -206,7 +206,7 @@ struct ChatFrame {
 | 字母帧被网络抖动带歪 | 早期跟采集器推送节拍走 | 改为固件内部 550ms 定时器自走，采集器只推情绪 |
 | 多张脸动画同步显得僵硬 | 4 格同时打盹像复制粘贴 | 睡眠动画按格错开 300ms |
 | 报错信号无通用来源 | statusLine 不含报错 | 开放 `/event` 通用打点入口，任何钩子可上报 |
-| 字幕入口暴露风险 | `:8463` 若绑 0.0.0.0 会被局域网任意写字幕 | 该端口**固定绑 `127.0.0.1`**，只收本机打点（OTA 设备口另开 `:8465`） |
+| 字幕入口暴露风险 | `:8463` 监听 0.0.0.0 后被局域网写字幕 | `/chat`、`/event`、`/statusline` 按来源地址拒绝非本机请求；仅 `/audio` 允许局域网上传（OTA 设备口仍为 `:8465`） |
 | 语音链路尚未接入 | B1-B5 计划内 | 字幕页与打点接口已就绪，语音接上即用，无需再改渲染端 |
 
 依赖：Press Start 2P 像素字体（已嵌入固件）；LVGL `lv_anim`；语音链路（阶段四）为可选上游。

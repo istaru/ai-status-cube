@@ -55,7 +55,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A[HTTP接收 127.0.0.1:8463] --> B{路径}
+    A[HTTP接收 0.0.0.0:8463] --> B{路径与来源校验}
     B -->|/statusline| C[IngestController.statusline]
     B -->|/event| D[IngestController.event]
     B -->|/chat| E[IngestController.chat]
@@ -452,7 +452,7 @@ def run():
 | 端口 | 绑定 | 协议 | 用途 |
 |---|---|---|---|
 | 8462 | 0.0.0.0 | TCP | 状态帧推送给摆件 |
-| 8463 | 127.0.0.1 | HTTP | 本机入站：/statusline、/event、/chat |
+| 8463 | 0.0.0.0 | HTTP | 本机入站：/statusline、/event、/chat；局域网入站：/audio |
 | 8464 | 广播 | UDP | 发现广播 `AICUBE1 tcp=8462` |
 | 8465 | 0.0.0.0 | HTTP | OTA 设备口：GET /firmware.bin、POST /device |
 

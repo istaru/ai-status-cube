@@ -139,6 +139,11 @@ cd firmware
 ~/.venvs/platformio/bin/pio device monitor -e mictest
 ```
 
+主固件现已带入 V2' 开发录音上行：启动 `aicube` 后，在串口监视器输入 `v`，固件会
+从 MS4030 录 3 秒 16kHz/16bit/单声道 PCM，经 chunked HTTP POST 到 daemon 的
+`:8463/audio`；daemon 返回 201 后在 `daemon/var/audio/` 留下 WAV。该串口命令是
+microWakeWord 接入前的开发触发器，正式唤醒事件复用同一个 `requestCapture()` 接口。
+
 ## 刷机步骤（硬件到货后）
 
 1. **引脚已确认**（2026-07-15，按实物丝印照片核对，见 docs/硬件/硬件方案.md

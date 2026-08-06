@@ -2,8 +2,8 @@
 # 绑 0.0.0.0（摆件要够得着），只两个端点：
 #   GET  /firmware.bin  下载固件（经 store 读盘）
 #   POST /device        摆件开机/升级结果上报（交给注入的 report 回调）
-# 供给端口独立于 HTTP_INGEST_PORT：后者绑 127.0.0.1 只收本机 statusline 钩子，
-# 不该为了 OTA 把它暴露到局域网。见 ADR-0005。
+# 供给端口独立于 HTTP_INGEST_PORT：后者同时收本机打点和局域网 /audio，
+# 本机打点路由由 ingest_server 按来源地址保护。见 ADR-0005。
 
 import json
 import threading

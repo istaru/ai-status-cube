@@ -9,6 +9,7 @@ firmware/.pio/
 # 由 tools/gen_portal_page.py 从 docs/配网页面预览.html 编译前生成
 firmware/src/portal_page.h
 daemon/dist/
+daemon/var/
 
 # 浏览器工具产物（playwright-mcp 本地快照/日志）
 .playwright-mcp/

@@ -5,10 +5,21 @@ from pathlib import Path
 
 # ---- 网络 ----
 TCP_PUSH_PORT = 8462      # 摆件（或模拟摆件）连这个端口，daemon 持续推送状态 JSON 行
-HTTP_INGEST_PORT = 8463   # Claude Code statusLine 钩子把 JSON POST 到这个端口
+HTTP_INGEST_PORT = 8463   # 本机打点与摆件 /audio 共用的 HTTP 端口
+HTTP_INGEST_BIND = "0.0.0.0"  # /audio 需被局域网内的摆件访问
 UDP_BEACON_PORT = 8464    # daemon 每 2 秒广播一次自己的存在，摆件借此自动发现 daemon
 UDP_BEACON_INTERVAL = 2.0
 UDP_BEACON_MAGIC = "AICUBE1"  # 广播报文前缀，摆件用它过滤无关 UDP 包
+
+# ---- 语音上行（V2' 第一条垂直切片）----
+AUDIO_SAMPLE_RATE = 16000
+AUDIO_CHANNELS = 1
+AUDIO_SAMPLE_WIDTH = 2
+AUDIO_MAX_SECONDS = 8
+AUDIO_MAX_BYTES = (AUDIO_SAMPLE_RATE * AUDIO_CHANNELS * AUDIO_SAMPLE_WIDTH
+                   * AUDIO_MAX_SECONDS)
+# 音频属于本地调试产物，不进入 dist，也不随仓库提交。
+AUDIO_CAPTURE_DIR = Path(__file__).resolve().parents[1] / "var" / "audio"
 
 PUSH_INTERVAL = 1.0       # 向摆件推送状态的周期（秒）
 

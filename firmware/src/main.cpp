@@ -17,6 +17,7 @@
 #include "ota.h"
 #include "pages/page_arbiter.h"
 #include "pages/page_ota.h"
+#include "voice/voice_audio.h"
 
 #define ANY_DEMO (LEDBAR_DEMO || FACE_DEMO || OVERVIEW_DEMO || CHAT_DEMO || \
                   CNFONT_DEMO || SAVER_DEMO || OVERLAYS_DEMO)
@@ -41,6 +42,7 @@ static uint8_t bootDateDay = 0;
 // 待发起的升级：帧里带 firmware 字段时只记在这儿，不当场开下载。理由见 serviceOta()
 static bool otaPending = false;
 static OtaOffer otaPendingOffer;
+static VoiceAudioCapture voiceAudio;
 
 // 收一帧并消费掉。setup() 的开机定格与 loop() 共用这一段：定格期间收到的首帧
 // 必须当场渲染进页面，幕布掀开时背后才是完整画面，不会闪一下空页。
@@ -154,6 +156,7 @@ void setup() {
 
   // 先起网再放动画：开机动画的定格阶段就是在等采集器首帧，两件事并成一件。
   connectionStart();
+  voiceAudio.begin();
 #if !ANY_DEMO
   // 升级期间屏幕归 ota 管：它决定什么时候接管（下载一开始就接管，不等下一轮
   // loop）、什么时候刷新。切页放在钩子里而不是 loop 的轮询里，是因为下载整段
@@ -179,6 +182,10 @@ void loop() {
   if (provisioningRequested()) provisioningRun();  // 不返回，配网完自动重启
 #endif
   uint32_t nowMs = millis();
+  if (Serial.available()) {
+    const char command = static_cast<char>(Serial.read());
+    if (command == 'v' || command == 'V') voiceAudio.requestCapture();
+  }
   otaTick(nowMs, connectionIp().length() > 0);
   ConnectionPhase connection = pumpFrame(nowMs);
   serviceOta();

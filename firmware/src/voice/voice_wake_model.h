@@ -13,6 +13,7 @@ class VoiceWakeModel {
   void reset();
   bool feed(const int16_t *samples, size_t sampleCount, uint32_t nowMs);
   bool ready() const { return ready_; }
+  uint8_t lastProbability() const { return lastProbability_; }
 
  private:
   static constexpr size_t kFeatureCount = 40;
@@ -20,4 +21,5 @@ class VoiceWakeModel {
   int8_t features_[kFeatureHistory * kFeatureCount] = {};
   WakeDetectionGate gate_{247, 5, 1500};
   bool ready_ = false;
+  uint8_t lastProbability_ = 0;
 };

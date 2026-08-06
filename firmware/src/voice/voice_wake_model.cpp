@@ -52,6 +52,8 @@ void configureFrontend(FrontendConfig *config) {
 
 class VoiceWakeRuntime {
  public:
+  uint8_t lastProbability() const { return lastProbability_; }
+
   bool begin() {
     model_ = tflite::GetModel(kOkayNabuModel);
     if (model_ == nullptr || model_->version() != TFLITE_SCHEMA_VERSION) {
@@ -128,7 +130,8 @@ class VoiceWakeRuntime {
       Serial.println("[wake] TFLM Invoke 失败");
       return false;
     }
-    return gate->update(output_->data.uint8[0], nowMs);
+    lastProbability_ = output_->data.uint8[0];
+    return gate->update(lastProbability_, nowMs);
   }
 
   bool process(const int16_t *samples, size_t sampleCount, int8_t *history,
@@ -184,6 +187,7 @@ class VoiceWakeRuntime {
   FrontendState frontend_ = {};
   int16_t pendingSamples_[kPendingSamples] = {};
   size_t pendingCount_ = 0;
+  uint8_t lastProbability_ = 0;
 };
 
 static VoiceWakeRuntime runtime;
@@ -197,10 +201,13 @@ bool VoiceWakeModel::begin() {
 void VoiceWakeModel::reset() {
   memset(features_, -128, sizeof(features_));
   gate_.reset();
+  lastProbability_ = 0;
   if (ready_) runtime.reset();
 }
 
 bool VoiceWakeModel::feed(const int16_t *samples, size_t sampleCount, uint32_t nowMs) {
   if (!ready_) return false;
-  return runtime.process(samples, sampleCount, features_, nowMs, &gate_);
+  const bool detected = runtime.process(samples, sampleCount, features_, nowMs, &gate_);
+  lastProbability_ = runtime.lastProbability();
+  return detected;
 }

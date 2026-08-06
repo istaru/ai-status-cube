@@ -17,6 +17,7 @@
 #include "ota.h"
 #include "pages/page_arbiter.h"
 #include "pages/page_ota.h"
+#include "pages/page_chat.h"
 #include "voice/voice_audio.h"
 
 #define ANY_DEMO (LEDBAR_DEMO || FACE_DEMO || OVERVIEW_DEMO || CHAT_DEMO || \
@@ -43,6 +44,7 @@ static uint8_t bootDateDay = 0;
 static bool otaPending = false;
 static OtaOffer otaPendingOffer;
 static VoiceAudioCapture voiceAudio;
+static uint32_t voiceChatUntilMs = 0;
 
 // 收一帧并消费掉。setup() 的开机定格与 loop() 共用这一段：定格期间收到的首帧
 // 必须当场渲染进页面，幕布掀开时背后才是完整画面，不会闪一下空页。
@@ -182,9 +184,17 @@ void loop() {
   if (provisioningRequested()) provisioningRun();  // 不返回，配网完自动重启
 #endif
   uint32_t nowMs = millis();
+  if (voiceAudio.takeWakeEvent()) {
+    // LVGL 只在主循环线程操作；语音任务只投递事件。
+    voiceChatUntilMs = nowMs + 15000;
+    chatShowWakePrompt();
+    Serial.println("[voice] 已切换 AI 对话界面，等待语音输入");
+  }
   if (Serial.available()) {
     const char command = static_cast<char>(Serial.read());
     if (command == 'v' || command == 'V') voiceAudio.requestCapture();
+    if (command == 'p' || command == 'P') voiceAudio.requestPrompt();
+    if (command == 'w' || command == 'W') voiceAudio.requestWakeTest();
   }
   otaTick(nowMs, connectionIp().length() > 0);
   ConnectionPhase connection = pumpFrame(nowMs);
@@ -196,11 +206,13 @@ void loop() {
   // 攒进临时浏览的状态机里只会等升级完再莫名其妙地弹出来。
   BrowseOutput display{curPage, ButtonEvent::None};
   if (!otaActive) {
+    const bool voiceChatActive = nowMs < voiceChatUntilMs;
+    const PageId requestedPage = voiceChatActive ? PG_CHAT : automaticPage;
     BrowseInterrupt interrupt = connection != ConnectionPhase::Healthy
         ? BrowseInterrupt::Connection
-        : automaticPage == PG_CHAT ? BrowseInterrupt::Chat : BrowseInterrupt::None;
+        : requestedPage == PG_CHAT ? BrowseInterrupt::Chat : BrowseInterrupt::None;
     display = temporaryBrowsing.update({
-        nowMs, digitalRead(PIN_BUTTON) == LOW, automaticPage, interrupt});
+        nowMs, digitalRead(PIN_BUTTON) == LOW, requestedPage, interrupt});
     handleButtonEvent(display.event);
   }
 

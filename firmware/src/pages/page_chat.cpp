@@ -120,6 +120,16 @@ void chatUpdate(const ChatFrame &frame) {
   }
 }
 
+void chatShowWakePrompt() {
+  static const char kWakePrompt[] = "你好，有什么可以帮你？";
+  ChatFrame frame;
+  frame.state = ChatState::Listening;
+  frame.lineCount = 1;
+  frame.lines[0].fromUser = false;
+  frame.lines[0].text = TextView(kWakePrompt, sizeof(kWakePrompt) - 1);
+  chatUpdate(frame);
+}
+
 #if CHAT_DEMO
 void chatDemo(lv_obj_t *parent) {
   chatCreate(parent);

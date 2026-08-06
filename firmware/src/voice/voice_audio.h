@@ -11,17 +11,29 @@ class VoiceAudioCapture {
  public:
   void begin();
   void requestCapture();
+  void requestPrompt();
+  void requestWakeTest();
+
+  // 由主循环消费，避免语音任务直接操作 LVGL。
+  bool takeWakeEvent();
 
  private:
   static void taskEntry(void *context);
   void taskLoop();
+  void handleWake(bool forced);
+  void playWakePrompt();
   void captureAndUpload();
   void listenForWake();
   bool capture(int16_t *pcm, size_t sampleCount);
   bool upload(const int16_t *pcm, size_t sampleCount);
 
   volatile bool requested_ = false;
+  volatile bool promptRequested_ = false;
+  volatile bool wakeTestRequested_ = false;
   volatile bool busy_ = false;
+  volatile bool wakeEvent_ = false;
   bool micInstalled_ = false;
+  bool speakerInstalled_ = false;
+  uint32_t lastWakeDebugMs_ = 0;
   VoiceWakeModel wakeModel_;
 };

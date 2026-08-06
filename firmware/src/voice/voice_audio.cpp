@@ -2,14 +2,21 @@
 
 #include <WiFi.h>
 #include <driver/i2s.h>
+#include <math.h>
+#include <string.h>
 
 #include "network/network.h"
+#include "voice_prompt_data.h"
 
 namespace {
 constexpr i2s_port_t kMicPort = I2S_NUM_0;
+constexpr i2s_port_t kSpeakerPort = I2S_NUM_1;
 constexpr int kPinMicSck = 4;
 constexpr int kPinMicWs = 5;
 constexpr int kPinMicSd = 6;
+constexpr int kPinSpeakerBclk = 15;
+constexpr int kPinSpeakerLrc = 16;
+constexpr int kPinSpeakerDin = 17;
 constexpr int kSampleRate = 16000;
 constexpr uint32_t kRecordSeconds = 3;
 constexpr size_t kRecordSamples = kSampleRate * kRecordSeconds;
@@ -57,6 +64,43 @@ bool installMic() {
   }
   return true;
 }
+
+bool installSpeaker() {
+  i2s_config_t config = {};
+  config.mode = static_cast<i2s_mode_t>(I2S_MODE_MASTER | I2S_MODE_TX);
+  config.sample_rate = kSampleRate;
+  config.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
+  config.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
+  config.communication_format = I2S_COMM_FORMAT_STAND_I2S;
+  config.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
+  config.dma_buf_count = 8;
+  config.dma_buf_len = kReadFrames;
+  config.use_apll = false;
+  config.tx_desc_auto_clear = true;
+
+  i2s_pin_config_t pins = {};
+  pins.mck_io_num = I2S_PIN_NO_CHANGE;
+  pins.bck_io_num = kPinSpeakerBclk;
+  pins.ws_io_num = kPinSpeakerLrc;
+  pins.data_out_num = kPinSpeakerDin;
+  pins.data_in_num = I2S_PIN_NO_CHANGE;
+
+  esp_err_t error = i2s_driver_install(kSpeakerPort, &config, 0, nullptr);
+  if (error != ESP_OK) {
+    Serial.printf("[voice] I2S1 功放 driver_install 失败: %s\n",
+                  esp_err_to_name(error));
+    return false;
+  }
+  error = i2s_set_pin(kSpeakerPort, &pins);
+  if (error != ESP_OK) {
+    Serial.printf("[voice] I2S1 功放 set_pin 失败: %s\n",
+                  esp_err_to_name(error));
+    i2s_driver_uninstall(kSpeakerPort);
+    return false;
+  }
+  i2s_zero_dma_buffer(kSpeakerPort);
+  return true;
+}
 }  // namespace
 
 void VoiceAudioCapture::begin() {
@@ -65,10 +109,12 @@ void VoiceAudioCapture::begin() {
     Serial.println("[voice] 麦克风初始化失败，语音功能不可用");
     return;
   }
+  speakerInstalled_ = installSpeaker();
   const bool wakeReady = wakeModel_.begin();
   xTaskCreatePinnedToCore(taskEntry, "voice-audio", 8192, this, 1, nullptr, 0);
-  Serial.printf("[voice] 音频监听已就绪；microWakeWord=%s；串口输入 v 可强制录音\n",
-                wakeReady ? "已启用" : "未启用");
+  Serial.printf("[voice] 音频监听已就绪；microWakeWord=%s；提示音=%s；串口 v=录音，p=提示音，w=强制唤醒\n",
+                wakeReady ? "已启用" : "未启用",
+                speakerInstalled_ ? "已启用" : "未启用");
 }
 
 void VoiceAudioCapture::requestCapture() {
@@ -79,13 +125,45 @@ void VoiceAudioCapture::requestCapture() {
   requested_ = true;
 }
 
+void VoiceAudioCapture::requestPrompt() {
+  if (busy_) {
+    Serial.println("[voice] 正在播放或录音，请稍候");
+    return;
+  }
+  promptRequested_ = true;
+}
+
+void VoiceAudioCapture::requestWakeTest() {
+  if (busy_) {
+    Serial.println("[voice] 正在播放或录音，请稍候");
+    return;
+  }
+  wakeTestRequested_ = true;
+}
+
+bool VoiceAudioCapture::takeWakeEvent() {
+  const bool event = wakeEvent_;
+  wakeEvent_ = false;
+  return event;
+}
+
 void VoiceAudioCapture::taskEntry(void *context) {
   static_cast<VoiceAudioCapture *>(context)->taskLoop();
 }
 
 void VoiceAudioCapture::taskLoop() {
   while (true) {
-    if (requested_ && !busy_) {
+    if (promptRequested_ && !busy_) {
+      promptRequested_ = false;
+      busy_ = true;
+      playWakePrompt();
+      busy_ = false;
+    } else if (wakeTestRequested_ && !busy_) {
+      wakeTestRequested_ = false;
+      busy_ = true;
+      handleWake(true);
+      busy_ = false;
+    } else if (requested_ && !busy_) {
       requested_ = false;
       busy_ = true;
       captureAndUpload();
@@ -108,14 +186,69 @@ void VoiceAudioCapture::listenForWake() {
   }
   int16_t pcm[kReadFrames];
   const size_t frames = bytesRead / sizeof(int32_t);
-  for (size_t i = 0; i < frames; ++i) pcm[i] = convertSample(raw[i]);
-  if (wakeModel_.feed(pcm, frames, millis())) {
-    Serial.println("[wake] 检测到唤醒词，开始录音");
-    busy_ = true;
-    captureAndUpload();
-    wakeModel_.reset();
-    busy_ = false;
+  int64_t sumSquares = 0;
+  int16_t peak = 0;
+  for (size_t i = 0; i < frames; ++i) {
+    pcm[i] = convertSample(raw[i]);
+    sumSquares += static_cast<int32_t>(pcm[i]) * pcm[i];
+    const int16_t magnitude = pcm[i] == INT16_MIN ? INT16_MAX : abs(pcm[i]);
+    if (magnitude > peak) peak = magnitude;
   }
+  const uint32_t nowMs = millis();
+  const bool detected = wakeModel_.feed(pcm, frames, nowMs);
+  if (static_cast<uint32_t>(nowMs - lastWakeDebugMs_) >= 1000) {
+    const uint32_t rms = frames == 0
+        ? 0
+        : static_cast<uint32_t>(sqrt(static_cast<double>(sumSquares) / frames));
+    Serial.printf("[wake-debug] frames=%u rms=%u peak=%d probability=%u threshold=247\n",
+                  static_cast<unsigned>(frames), static_cast<unsigned>(rms), peak,
+                  static_cast<unsigned>(wakeModel_.lastProbability()));
+    lastWakeDebugMs_ = nowMs;
+  }
+  if (detected) {
+    handleWake(false);
+  }
+}
+
+void VoiceAudioCapture::handleWake(bool forced) {
+  Serial.println(forced ? "[wake] 测试强制唤醒，开始录音" :
+                           "[wake] 检测到唤醒词，开始录音");
+  wakeEvent_ = true;
+  playWakePrompt();
+  captureAndUpload();
+  wakeModel_.reset();
+}
+
+void VoiceAudioCapture::playWakePrompt() {
+  if (!speakerInstalled_) return;
+
+  constexpr size_t kStereoSamples = kReadFrames * 2;
+  int16_t stereo[kStereoSamples];
+  const size_t totalSamples = _tmp_yoy_wake_prompt_pcm_len / sizeof(int16_t);
+  size_t offset = 0;
+  while (offset < totalSamples) {
+    const size_t count = min(kReadFrames, totalSamples - offset);
+    int16_t mono[kReadFrames];
+    memcpy(mono, _tmp_yoy_wake_prompt_pcm + offset * sizeof(int16_t),
+           count * sizeof(int16_t));
+    for (size_t i = 0; i < count; ++i) {
+      stereo[i * 2] = mono[i];
+      stereo[i * 2 + 1] = mono[i];
+    }
+    size_t written = 0;
+    const esp_err_t error = i2s_write(kSpeakerPort, stereo,
+                                      count * sizeof(int16_t) * 2, &written,
+                                      portMAX_DELAY);
+    if (error != ESP_OK) {
+      Serial.printf("[voice] 唤醒提示音播放失败: %s\n", esp_err_to_name(error));
+      break;
+    }
+    offset += count;
+  }
+  i2s_zero_dma_buffer(kSpeakerPort);
+  Serial.printf("[voice] 已播放提示：你好，有什么可以帮你；PCM=%u bytes，单声道帧=%u\n",
+                static_cast<unsigned>(_tmp_yoy_wake_prompt_pcm_len),
+                static_cast<unsigned>(totalSamples));
 }
 
 void VoiceAudioCapture::captureAndUpload() {

@@ -6,6 +6,12 @@ import wave
 from pathlib import Path
 
 from aicube_daemon.adapters.services.audio_service import AudioService
+from aicube_daemon.entities.audio import PcmClip
+
+
+def _clip(pcm: bytes, content_type: str = "audio/pcm") -> PcmClip:
+    return PcmClip(pcm=pcm, content_type=content_type,
+                   sample_rate=16000, channels=1, sample_width=2)
 
 
 class TestAudioService(unittest.TestCase):
@@ -14,12 +20,7 @@ class TestAudioService(unittest.TestCase):
             service = AudioService(Path(directory), max_seconds=8)
             pcm = b"\x01\x00\xff\x7f" * 160
 
-            receipt = service.ingest(pcm, {
-                "Content-Type": "audio/pcm",
-                "X-Audio-Sample-Rate": "16000",
-                "X-Audio-Channels": "1",
-                "X-Audio-Sample-Width": "2",
-            })
+            receipt = service.ingest(_clip(pcm))
 
             self.assertEqual(receipt.bytes, len(pcm))
             self.assertEqual(receipt.duration_ms, 20)
@@ -35,23 +36,13 @@ class TestAudioService(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             service = AudioService(Path(directory), max_seconds=8)
             with self.assertRaises(ValueError):
-                service.ingest(b"\x00\x00", {
-                    "Content-Type": "audio/wav",
-                    "X-Audio-Sample-Rate": "16000",
-                    "X-Audio-Channels": "1",
-                    "X-Audio-Sample-Width": "2",
-                })
+                service.ingest(_clip(b"\x00\x00", content_type="audio/wav"))
 
     def test_超过8秒的PCM会拒绝(self):
         with tempfile.TemporaryDirectory() as directory:
             service = AudioService(Path(directory), max_seconds=8)
             with self.assertRaises(ValueError):
-                service.ingest(b"\x00\x00" * (16000 * 8 + 1), {
-                    "Content-Type": "audio/pcm",
-                    "X-Audio-Sample-Rate": "16000",
-                    "X-Audio-Channels": "1",
-                    "X-Audio-Sample-Width": "2",
-                })
+                service.ingest(_clip(b"\x00\x00" * (16000 * 8 + 1)))
 
 
 if __name__ == "__main__":

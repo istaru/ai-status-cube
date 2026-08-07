@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ... import config
-from ...entities.audio import validate_pcm
+from ...entities.audio import PcmClip, validate_pcm
 from ...use_cases.interfaces import AudioFeed
 
 
@@ -32,14 +32,8 @@ class AudioService(AudioFeed):
         self._capture_dir = Path(capture_dir or config.AUDIO_CAPTURE_DIR)
         self._max_seconds = max_seconds or config.AUDIO_MAX_SECONDS
 
-    def ingest(self, pcm: bytes, headers: dict) -> AudioReceipt:
-        content_type = self._header(headers, "Content-Type")
-        sample_rate = self._int_header(headers, "X-Audio-Sample-Rate")
-        channels = self._int_header(headers, "X-Audio-Channels")
-        sample_width = self._int_header(headers, "X-Audio-Sample-Width")
-        duration_ms = validate_pcm(
-            pcm, content_type, sample_rate, channels, sample_width,
-            self._max_seconds)
+    def ingest(self, clip: PcmClip) -> AudioReceipt:
+        duration_ms = validate_pcm(clip, self._max_seconds)
 
         self._capture_dir.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.datetime.now(datetime.timezone.utc).strftime(
@@ -49,10 +43,10 @@ class AudioService(AudioFeed):
         temporary = self._capture_dir / f".{audio_id}.wav.tmp"
         try:
             with wave.open(str(temporary), "wb") as wav:
-                wav.setnchannels(channels)
-                wav.setsampwidth(sample_width)
-                wav.setframerate(sample_rate)
-                wav.writeframes(pcm)
+                wav.setnchannels(clip.channels)
+                wav.setsampwidth(clip.sample_width)
+                wav.setframerate(clip.sample_rate)
+                wav.writeframes(clip.pcm)
             os.replace(temporary, target)
         except Exception:
             try:
@@ -61,23 +55,7 @@ class AudioService(AudioFeed):
                 pass
             raise
 
-        receipt = AudioReceipt(audio_id, len(pcm), duration_ms)
+        receipt = AudioReceipt(audio_id, len(clip.pcm), duration_ms)
         print(f"[audio] 已保存 {receipt.audio_id}: {receipt.bytes} bytes, "
               f"{receipt.duration_ms}ms")
         return receipt
-
-    @staticmethod
-    def _header(headers: dict, name: str) -> str:
-        wanted = name.lower()
-        for key, value in headers.items():
-            if key.lower() == wanted:
-                return str(value).strip()
-        raise ValueError(f"缺少请求头 {name}")
-
-    @classmethod
-    def _int_header(cls, headers: dict, name: str) -> int:
-        value = cls._header(headers, name)
-        try:
-            return int(value)
-        except ValueError as exc:
-            raise ValueError(f"请求头 {name} 必须是整数") from exc

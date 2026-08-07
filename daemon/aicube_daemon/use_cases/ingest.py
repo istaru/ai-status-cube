@@ -1,6 +1,6 @@
 # 用例：接收外部事件（Ingest）
-# HTTP 控制器把解析好的载荷交给这些用例；用例只认端口，不认 HTTP。
-# 三条入站：Claude statusLine、报错打点、对话字幕。
+# 控制器把解析好的载荷（含 PcmClip）交给这些用例；用例只认端口，不认 HTTP。
+# 四条入站：Claude statusLine、报错打点、对话字幕、摆件语音 PCM。
 
 from .interfaces import AudioFeed, ChatFeed, ToolStatusRegistry
 
@@ -41,5 +41,5 @@ class IngestAudio:
     def __init__(self, audio: AudioFeed):
         self._audio = audio
 
-    def __call__(self, pcm: bytes, headers: dict):
-        return self._audio.ingest(pcm, headers)
+    def __call__(self, clip):
+        return self._audio.ingest(clip)

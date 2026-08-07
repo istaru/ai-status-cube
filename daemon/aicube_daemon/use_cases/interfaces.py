@@ -5,6 +5,7 @@
 from abc import ABC, abstractmethod
 from typing import List, Optional
 
+from ..entities.audio import PcmClip
 from ..entities.tool_status import ToolStatus
 
 
@@ -87,7 +88,7 @@ class AudioFeed(ABC):
     """语音 PCM 上行端口：适配器负责校验后保存或交给 ASR。"""
 
     @abstractmethod
-    def ingest(self, pcm: bytes, headers: dict):
+    def ingest(self, clip: PcmClip):
         ...
 
 

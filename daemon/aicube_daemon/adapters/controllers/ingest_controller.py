@@ -5,6 +5,33 @@
 import time
 
 from ... import config
+from ...entities.audio import PcmClip
+
+
+def _header(headers: dict, name: str) -> str:
+    wanted = name.lower()
+    for key, value in headers.items():
+        if key.lower() == wanted:
+            return str(value).strip()
+    raise ValueError(f"缺少请求头 {name}")
+
+
+def _int_header(headers: dict, name: str) -> int:
+    value = _header(headers, name)
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise ValueError(f"请求头 {name} 必须是整数") from exc
+
+
+def _pcm_clip_from_headers(pcm: bytes, headers: dict) -> PcmClip:
+    """把 HTTP 请求头翻译成领域对象 PcmClip；解析失败抛 ValueError。"""
+    return PcmClip(
+        pcm=pcm,
+        content_type=_header(headers, "Content-Type"),
+        sample_rate=_int_header(headers, "X-Audio-Sample-Rate"),
+        channels=_int_header(headers, "X-Audio-Channels"),
+        sample_width=_int_header(headers, "X-Audio-Sample-Width"))
 
 
 class IngestController:
@@ -33,4 +60,4 @@ class IngestController:
     def audio(self, pcm: bytes, headers: dict):
         if self._ingest_audio is None:
             return None
-        return self._ingest_audio(pcm, headers)
+        return self._ingest_audio(_pcm_clip_from_headers(pcm, headers))

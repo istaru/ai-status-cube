@@ -17,3 +17,9 @@ daemon/var/
 
 # 浏览器工具产物（playwright-mcp 本地快照/日志）
 .playwright-mcp/
+
+# 训练样本归档与临时文件（大文件，不入库）
+*.tar.gz
+wake-sample-*.wav
+colab-state-check.png
+orig_cell4_augment_download.py

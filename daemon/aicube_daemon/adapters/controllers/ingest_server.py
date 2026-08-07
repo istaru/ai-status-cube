@@ -38,6 +38,9 @@ def _read_chunked(stream, max_bytes):
             size = int(line.split(b";", 1)[0].strip(), 16)
         except ValueError as exc:
             raise ValueError("chunk 大小无效") from exc
+        if size < 0:
+            # int("-1", 16) 能解析成功，但负数会让 total 变负、绕开 max_bytes 上限
+            raise ValueError("chunk 大小无效")
         if size == 0:
             while stream.readline(8192) not in (b"\r\n", b"\n", b""):
                 pass
@@ -84,7 +87,9 @@ def start_ingest_server(controller, host=None, port=None):
                     body = _read_body(self, config.AUDIO_MAX_BYTES)
                     receipt = controller.audio(body, dict(self.headers.items()))
                 except ValueError as exc:
-                    self.send_error(400, str(exc))
+                    # send_error 的响应行只认 latin-1，中文原因要写进服务端日志，不能塞给客户端
+                    print(f"[audio] 请求被拒绝: {exc}")
+                    self.send_error(400)
                     return
                 if receipt is None:
                     self.send_error(503)

@@ -66,8 +66,9 @@ FIXED_LOCATION = None  # 或 (纬度, 经度, "城市名")
 TOOL_SLOTS = ["claude", "codex", "grok", "gemini"]
 
 # ---- OTA 在线升级（见 docs/adr/0005-OTA在线升级.md）----
-# 设备端口独立于 HTTP_INGEST_PORT：后者绑 127.0.0.1 只收本机 statusline 钩子，
-# 不该为了 OTA 把它暴露到局域网。这个绑 0.0.0.0，只提供 /firmware.bin 与 /device。
+# 设备端口独立于 HTTP_INGEST_PORT：8463 绑 0.0.0.0 是为了让摆件的 /audio 录音
+# 能进来，/statusline、/event、/chat 仍按来源 IP 只收本机。这个端口同样绑
+# 0.0.0.0，只提供 /firmware.bin 与 /device，与收数据的入站口职责分开。
 HTTP_DEVICE_PORT = 8465
 # 已发布的固件放这儿。编译产物待在 .pio 里不算发布——必须显式跑 publish。
 FIRMWARE_DIST_DIR = Path(__file__).resolve().parents[1] / "dist"

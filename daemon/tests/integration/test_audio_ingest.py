@@ -71,6 +71,34 @@ class TestAudioIngestHttp(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_负数chunk大小返回400(self):
+        with tempfile.TemporaryDirectory() as directory:
+            controller = IngestController(
+                lambda payload: True,
+                lambda tool, now, hold: True,
+                lambda payload: True,
+                IngestAudio(AudioService(Path(directory))),
+            )
+            server = start_ingest_server(controller, host="127.0.0.1", port=0)
+            try:
+                request = (
+                    b"POST /audio HTTP/1.1\r\n"
+                    b"Host: localhost\r\n"
+                    b"Transfer-Encoding: chunked\r\n"
+                    b"Content-Type: audio/pcm\r\n"
+                    b"\r\n"
+                    b"-1\r\n"
+                )
+                with socket.create_connection(("127.0.0.1", server.server_address[1])) as sock:
+                    sock.sendall(request)
+                    response = _read_response(sock)
+
+                status = response.split(b"\r\n\r\n", 1)[0]
+                self.assertIn(b" 400 ", status)
+            finally:
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

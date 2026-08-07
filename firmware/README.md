@@ -103,7 +103,7 @@ RGB565。语义色：DANGER 红、GOOD 绿、AMBER 琥珀、CHATC 青。全部�
 
 ```bash
 cd firmware
-~/.venvs/platformio/bin/pio run
+./.venv-pioarduino/bin/pio run
 # 成功标志：RAM 14.5% / Flash 28.8%（不含任何演示宏的默认配置）
 ```
 
@@ -135,8 +135,8 @@ cd firmware
 | `tflitetest` | `hwtest/tflite/` | MicroTFLite 在本 Arduino 工程编译链接 + streaming 算子注册冒烟 |
 
 ```bash
-~/.venvs/platformio/bin/pio run -e mictest -t upload
-~/.venvs/platformio/bin/pio device monitor -e mictest
+./.venv-pioarduino/bin/pio run -e mictest -t upload
+./.venv-pioarduino/bin/pio device monitor -e mictest
 ```
 
 主固件现已持续监听 MS4030：16kHz PCM 经 microfrontend 和 `Okay Nabu` 模型做端侧
@@ -175,8 +175,8 @@ daemon 返回 201 后在 `daemon/var/audio/` 留下 WAV。串口输入 `v` 仍�
 
    ```bash
    cd firmware
-   ~/.venvs/platformio/bin/pio run -t upload     # 刷入
-   ~/.venvs/platformio/bin/pio device monitor    # 串口日志（115200）
+   ./.venv-pioarduino/bin/pio run -t upload     # 刷入
+   ./.venv-pioarduino/bin/pio device monitor    # 串口日志（115200）
    ```
 
    本机实测 `COM` 口识别为 `/dev/tty.usbmodem5C941486341`（原生 USB CDC，

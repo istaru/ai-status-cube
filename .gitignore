@@ -6,6 +6,8 @@ nohup.out
 
 # 固件
 firmware/.pio/
+# pioarduino 使用的独立 Python 运行环境
+firmware/.venv-pioarduino/
 # 由 tools/gen_portal_page.py 从 docs/配网页面预览.html 编译前生成
 firmware/src/portal_page.h
 # 由 tools/fetch_wake_model.py 从固定 SHA256 的公开模型生成

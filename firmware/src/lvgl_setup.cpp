@@ -1,5 +1,6 @@
 #include <TFT_eSPI.h>
 #include <esp_heap_caps.h>
+#include <esp_arduino_version.h>
 #include "lvgl_setup.h"
 #include "colors.h"
 #include "router.h"
@@ -186,12 +187,21 @@ void setStatus(const char *txt) {
 }
 
 void backlightInit() {
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcAttach(TFT_BL, 5000, 8);
+  ledcWrite(TFT_BL, 255);
+#else
   ledcSetup(0, 5000, 8);
   ledcAttachPin(TFT_BL, 0);
   ledcWrite(0, 255);
+#endif
 }
 
 void backlightSet(int pct) {
   pct = constrain(pct, 5, 100);
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcWrite(TFT_BL, pct * 255 / 100);
+#else
   ledcWrite(0, pct * 255 / 100);
+#endif
 }

@@ -5,6 +5,7 @@
 #include <Update.h>
 #include <WiFi.h>
 #include <esp_ota_ops.h>
+#include <esp_idf_version.h>
 #include <mbedtls/sha256.h>
 
 
@@ -272,7 +273,11 @@ void otaOffer(const OtaOffer &offer) {
   // 边写边算 SHA256：整包收完再校验要多占 1.8MB，没必要
   mbedtls_sha256_context sha_ctx;
   mbedtls_sha256_init(&sha_ctx);
+#if ESP_IDF_VERSION_MAJOR >= 5
+  mbedtls_sha256_starts(&sha_ctx, 0);
+#else
   mbedtls_sha256_starts_ret(&sha_ctx, 0);
+#endif
 
   WiFiClient *stream = http.getStreamPtr();
   uint8_t buffer[1024];
@@ -290,7 +295,11 @@ void otaOffer(const OtaOffer &offer) {
     int got = stream->readBytes(buffer, min(available, sizeof(buffer)));
     if (got <= 0) { ioFailed = true; break; }
     if (Update.write(buffer, got) != (size_t)got) { ioFailed = true; break; }
+#if ESP_IDF_VERSION_MAJOR >= 5
+    mbedtls_sha256_update(&sha_ctx, buffer, got);
+#else
     mbedtls_sha256_update_ret(&sha_ctx, buffer, got);
+#endif
     written += got;
     lastYield = millis();
     progressPercent = (int)((uint64_t)written * 100 / offer.size);
@@ -298,7 +307,11 @@ void otaOffer(const OtaOffer &offer) {
   }
 
   uint8_t digest[32];
+#if ESP_IDF_VERSION_MAJOR >= 5
+  mbedtls_sha256_finish(&sha_ctx, digest);
+#else
   mbedtls_sha256_finish_ret(&sha_ctx, digest);
+#endif
   mbedtls_sha256_free(&sha_ctx);
   http.end();
 

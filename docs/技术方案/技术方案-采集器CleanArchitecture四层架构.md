@@ -59,12 +59,15 @@ flowchart TD
     B -->|/statusline| C[IngestController.statusline]
     B -->|/event| D[IngestController.event]
     B -->|/chat| E[IngestController.chat]
+    B -->|/audio| L[IngestController.audio]
     C --> F[IngestStatusLine 用例]
     D --> G[MarkToolError 用例]
     E --> H[IngestChat 用例]
+    L --> M[IngestAudio 用例]
     F --> I[CollectorGroup 路由给claude采集器]
     G --> J[CollectorGroup 按工具路由报错打点]
     H --> K[ChatService 聚合成字幕页数据]
+    M --> N[AudioService 校验并落盘 WAV]
 ```
 
 ## 3. 架构设计
@@ -153,11 +156,11 @@ aicube_daemon/                  # 无 __init__.py：PEP 420 命名空间包
 │   ├── interfaces.py        # 9 个抽象端口＝依赖倒置边界
 │   ├── build_state_frame.py # 组一帧（FrameSettings 注入阈值）
 │   ├── run_loop.py          # 主循环节拍（Clock 注入时间）
-│   ├── ingest.py            # 三条入站用例
+│   ├── ingest.py            # 四条入站用例
 │   └── publish_firmware.py  # 发布固件
 ├── adapters/           # ③ 接口适配器 + 具体实现
 │   ├── controllers/         # 入站 HTTP
-│   │   ├── ingest_controller.py / ingest_server.py    # statusline/event/chat
+│   │   ├── ingest_controller.py / ingest_server.py    # statusline/event/chat/audio
 │   │   └── device_controller.py / device_server.py    # OTA 设备口
 │   ├── repositories/        # 固件产物持久化
 │   │   ├── firmware_catalog.py  # 读盘取 manifest，套发布规则

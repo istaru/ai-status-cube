@@ -1,5 +1,5 @@
-// 集成冒烟测试：TFLite Micro 能否在本工程（Arduino / arduino-esp32 2.0.17 /
-// PlatformIO）里编译、链接、跑起来。
+// 集成冒烟测试：TFLite Micro 能否在本工程（Arduino / pioarduino Arduino Core
+// 3.3.9 / ESP-IDF 5.5.4，见 platformio.ini）里编译、链接、跑起来。
 //
 // 这是 V1' 的最大不确定点（ADR-0006：microWakeWord 面向 ESPHome 设计，我们的
 // 工程是纯 Arduino，需要验证 Arduino 友好的 TFLM 移植可用）。

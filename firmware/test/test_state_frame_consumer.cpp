@@ -100,7 +100,7 @@ int main() {
   assert(renderer.overviewCalls == 1);
   assert(renderer.weatherCalls == 1);
   assert(renderer.statusCalls == 1);
-  assert(renderer.chatCalls == 1);
+  assert(renderer.chatCalls == 0);  // 没有 chat 字段时不触碰聊天页
   assert(renderer.saverCalls == 1);
   assert(renderer.overlayCalls == 1);
   assert(renderer.toolCount == 0);
@@ -108,6 +108,10 @@ int main() {
   assert(!renderer.statusAvailable);
   assert(renderer.chatLineCount == 0);
   assert(renderer.brightness == 100);
+
+  FrameConsumeResult nullChat = consumer.consume(R"({"type":"state","page":"saver","chat":null})");
+  assert(nullChat.accepted);
+  assert(renderer.chatCalls == 0);  // chat 为 null 同样不清屏，保住本地唤醒提示
 
   FrameConsumeResult incompleteWeather = consumer.consume(
       R"({"type":"state","page":"saver","weather":{"city":"台北"}})");

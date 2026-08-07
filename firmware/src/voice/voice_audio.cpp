@@ -18,8 +18,13 @@ constexpr int kPinSpeakerBclk = 15;
 constexpr int kPinSpeakerLrc = 16;
 constexpr int kPinSpeakerDin = 17;
 constexpr int kSampleRate = 16000;
-constexpr uint32_t kRecordSeconds = 3;
-constexpr size_t kRecordSamples = kSampleRate * kRecordSeconds;
+// 录音截断策略（技术方案-语音链路.md）：静音持续 700ms 提前收尾，满 8 秒强制截断，
+// 与 daemon 侧 AUDIO_MAX_SECONDS=8 的契约对齐。
+constexpr uint32_t kMaxRecordSeconds = 8;
+constexpr size_t kMaxRecordSamples = kSampleRate * kMaxRecordSeconds;
+constexpr uint32_t kSilenceCutoffMs = 700;
+// 静音判定阈值（int16 RMS）。取值待真机按麦克风底噪调，先给保守值。
+constexpr uint32_t kSilenceRmsThreshold = 500;
 constexpr size_t kReadFrames = 256;
 constexpr int kShiftBits = 11;
 constexpr uint16_t kDaemonAudioPort = 8463;
@@ -224,12 +229,12 @@ void VoiceAudioCapture::playWakePrompt() {
 
   constexpr size_t kStereoSamples = kReadFrames * 2;
   int16_t stereo[kStereoSamples];
-  const size_t totalSamples = _tmp_yoy_wake_prompt_pcm_len / sizeof(int16_t);
+  const size_t totalSamples = yoy_wake_prompt_pcm_len / sizeof(int16_t);
   size_t offset = 0;
   while (offset < totalSamples) {
     const size_t count = min(kReadFrames, totalSamples - offset);
     int16_t mono[kReadFrames];
-    memcpy(mono, _tmp_yoy_wake_prompt_pcm + offset * sizeof(int16_t),
+    memcpy(mono, yoy_wake_prompt_pcm + offset * sizeof(int16_t),
            count * sizeof(int16_t));
     for (size_t i = 0; i < count; ++i) {
       stereo[i * 2] = mono[i];
@@ -247,45 +252,63 @@ void VoiceAudioCapture::playWakePrompt() {
   }
   i2s_zero_dma_buffer(kSpeakerPort);
   Serial.printf("[voice] 已播放提示：你好，有什么可以帮你；PCM=%u bytes，单声道帧=%u\n",
-                static_cast<unsigned>(_tmp_yoy_wake_prompt_pcm_len),
+                static_cast<unsigned>(yoy_wake_prompt_pcm_len),
                 static_cast<unsigned>(totalSamples));
 }
 
 void VoiceAudioCapture::captureAndUpload() {
-  int16_t *pcm = static_cast<int16_t *>(ps_malloc(kRecordSamples * sizeof(int16_t)));
+  int16_t *pcm = static_cast<int16_t *>(ps_malloc(kMaxRecordSamples * sizeof(int16_t)));
   if (!pcm) {
     Serial.println("[voice] PSRAM 分配录音缓冲失败");
     return;
   }
 
-  Serial.printf("[voice] 开始录音 %lu 秒，请对着麦克风说话\n",
-                static_cast<unsigned long>(kRecordSeconds));
-  const bool recorded = capture(pcm, kRecordSamples);
-  if (recorded) {
-    Serial.println("[voice] 录音完成，开始上传 PCM");
-    upload(pcm, kRecordSamples);
+  Serial.printf("[voice] 开始录音（最长 %lu 秒，静音 %lu ms 自动停止），请对着麦克风说话\n",
+                static_cast<unsigned long>(kMaxRecordSeconds),
+                static_cast<unsigned long>(kSilenceCutoffMs));
+  const size_t frames = capture(pcm, kMaxRecordSamples);
+  if (frames > 0) {
+    Serial.printf("[voice] 录音完成（%u 帧），开始上传 PCM\n",
+                  static_cast<unsigned>(frames));
+    upload(pcm, frames);
   }
   free(pcm);
 }
 
-bool VoiceAudioCapture::capture(int16_t *pcm, size_t sampleCount) {
-  if (!micInstalled_) return false;
+size_t VoiceAudioCapture::capture(int16_t *pcm, size_t maxSamples) {
+  if (!micInstalled_) return 0;
+  const size_t silenceCutoffSamples = kSampleRate * kSilenceCutoffMs / 1000;
   int32_t raw[kReadFrames];
   size_t written = 0;
-  while (written < sampleCount) {
+  size_t silenceSamples = 0;
+  while (written < maxSamples) {
     size_t bytesRead = 0;
     const esp_err_t error = i2s_read(kMicPort, raw, sizeof(raw), &bytesRead,
                                      portMAX_DELAY);
     if (error != ESP_OK) {
       Serial.printf("[voice] I2S0 读取失败: %s\n", esp_err_to_name(error));
-      return false;
+      return 0;
     }
     const size_t frames = bytesRead / sizeof(int32_t);
-    for (size_t i = 0; i < frames && written < sampleCount; ++i) {
-      pcm[written++] = convertSample(raw[i]);
+    const size_t taken = min(frames, maxSamples - written);
+    int64_t sumSquares = 0;
+    for (size_t i = 0; i < taken; ++i) {
+      const int16_t sample = convertSample(raw[i]);
+      pcm[written + i] = sample;
+      sumSquares += static_cast<int32_t>(sample) * sample;
+    }
+    written += taken;
+    const uint32_t rms = taken == 0
+        ? 0
+        : static_cast<uint32_t>(sqrt(static_cast<double>(sumSquares) / taken));
+    if (rms < kSilenceRmsThreshold) {
+      silenceSamples += taken;
+      if (silenceSamples >= silenceCutoffSamples) break;
+    } else {
+      silenceSamples = 0;
     }
   }
-  return true;
+  return written;
 }
 
 bool VoiceAudioCapture::upload(const int16_t *pcm, size_t sampleCount) {

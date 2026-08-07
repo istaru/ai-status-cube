@@ -44,7 +44,6 @@ static uint8_t bootDateDay = 0;
 static bool otaPending = false;
 static OtaOffer otaPendingOffer;
 static VoiceAudioCapture voiceAudio;
-static uint32_t voiceChatUntilMs = 0;
 
 // 收一帧并消费掉。setup() 的开机定格与 loop() 共用这一段：定格期间收到的首帧
 // 必须当场渲染进页面，幕布掀开时背后才是完整画面，不会闪一下空页。
@@ -186,7 +185,8 @@ void loop() {
   uint32_t nowMs = millis();
   if (voiceAudio.takeWakeEvent()) {
     // LVGL 只在主循环线程操作；语音任务只投递事件。
-    voiceChatUntilMs = nowMs + 15000;
+    // 对话页摁住多久由 temporaryBrowsing 决定，这里只投递事件。
+    temporaryBrowsing.holdChat(nowMs);
     chatShowWakePrompt();
     Serial.println("[voice] 已切换 AI 对话界面，等待语音输入");
   }
@@ -206,13 +206,11 @@ void loop() {
   // 攒进临时浏览的状态机里只会等升级完再莫名其妙地弹出来。
   BrowseOutput display{curPage, ButtonEvent::None};
   if (!otaActive) {
-    const bool voiceChatActive = nowMs < voiceChatUntilMs;
-    const PageId requestedPage = voiceChatActive ? PG_CHAT : automaticPage;
     BrowseInterrupt interrupt = connection != ConnectionPhase::Healthy
         ? BrowseInterrupt::Connection
-        : requestedPage == PG_CHAT ? BrowseInterrupt::Chat : BrowseInterrupt::None;
+        : automaticPage == PG_CHAT ? BrowseInterrupt::Chat : BrowseInterrupt::None;
     display = temporaryBrowsing.update({
-        nowMs, digitalRead(PIN_BUTTON) == LOW, requestedPage, interrupt});
+        nowMs, digitalRead(PIN_BUTTON) == LOW, automaticPage, interrupt});
     handleButtonEvent(display.event);
   }
 

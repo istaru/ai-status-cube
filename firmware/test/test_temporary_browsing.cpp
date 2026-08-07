@@ -66,4 +66,30 @@ int main() {
     assert(longPress.page == PG_OVERVIEW);
     assert(longPress.event == ButtonEvent::ReconfigureRequested);
   }
+
+  {
+    // 唤醒后的语音对话窗口：摁住 PG_CHAT，忽略按键，15 秒到期落回自动页
+    TemporaryBrowsing browsing;
+    browsing.holdChat(1000);
+    assert(update(browsing, 1000, false, PG_OVERVIEW).page == PG_CHAT);
+    assert(update(browsing, 15999, false, PG_OVERVIEW).page == PG_CHAT);
+    assert(update(browsing, 16000, false, PG_OVERVIEW).page == PG_OVERVIEW);
+  }
+
+  {
+    // 窗口期内的点击被忽略，不会切页也不会产生事件
+    TemporaryBrowsing browsing;
+    browsing.holdChat(1000);
+    BrowseOutput duringHold = click(browsing, 2000, PG_OVERVIEW);
+    assert(duringHold.page == PG_CHAT);
+    assert(duringHold.event == ButtonEvent::None);
+  }
+
+  {
+    // 失联中断优先于语音窗口：daemon 掉线时等待页照样顶上来
+    TemporaryBrowsing browsing;
+    browsing.holdChat(1000);
+    assert(update(browsing, 2000, false, PG_OVERVIEW,
+                  BrowseInterrupt::Connection).page == PG_WAIT);
+  }
 }

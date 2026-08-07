@@ -24,7 +24,8 @@ class VoiceAudioCapture {
   void playWakePrompt();
   void captureAndUpload();
   void listenForWake();
-  bool capture(int16_t *pcm, size_t sampleCount);
+  // 返回实际录到的帧数；静音 700ms 提前收尾，满 8 秒强制截断，读取失败返回 0。
+  size_t capture(int16_t *pcm, size_t maxSamples);
   bool upload(const int16_t *pcm, size_t sampleCount);
 
   volatile bool requested_ = false;

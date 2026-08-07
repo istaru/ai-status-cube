@@ -143,22 +143,27 @@ FrameConsumeResult StateFrameConsumer::consume(const char *rawFrame) {
     system.uploadKbps = systemJson["up_kbps"] | 0.0f;
   }
 
-  ChatFrame chat;
+  // daemon 只在有聊天内容时才带 chat 字段（BuildStateFrame：有 chat 才切对话页）。
+  // chat 为 null 时不能拿空帧去渲染，否则本地唤醒提示刚画上就会被下一帧清掉。
   JsonObjectConst chatJson = root["chat"].as<JsonObjectConst>();
-  const char *chatState = chatJson["state"] | "listening";
-  if (!strcmp(chatState, "thinking")) chat.state = ChatState::Thinking;
-  else if (!strcmp(chatState, "speaking")) chat.state = ChatState::Speaking;
-  JsonArrayConst lines = chatJson["lines"].as<JsonArrayConst>();
-  chat.lineCount = lines.size() > kChatLineLimit ? kChatLineLimit : lines.size();
-  if (lines.size() > kChatLineLimit) {
-    result.truncationCount++;
-    if (log_) log_->truncated("chat.lines", lines.size(), kChatLineLimit);
-  }
-  for (size_t i = 0; i < chat.lineCount; ++i) {
-    JsonObjectConst source = lines[i].as<JsonObjectConst>();
-    const char *role = source["role"] | "assistant";
-    chat.lines[i].fromUser = !strcmp(role, "user");
-    chat.lines[i].text = limitedText(source["text"], 600, "chat.lines.text", result, log_);
+  const bool hasChat = !chatJson.isNull();
+  ChatFrame chat;
+  if (hasChat) {
+    const char *chatState = chatJson["state"] | "listening";
+    if (!strcmp(chatState, "thinking")) chat.state = ChatState::Thinking;
+    else if (!strcmp(chatState, "speaking")) chat.state = ChatState::Speaking;
+    JsonArrayConst lines = chatJson["lines"].as<JsonArrayConst>();
+    chat.lineCount = lines.size() > kChatLineLimit ? kChatLineLimit : lines.size();
+    if (lines.size() > kChatLineLimit) {
+      result.truncationCount++;
+      if (log_) log_->truncated("chat.lines", lines.size(), kChatLineLimit);
+    }
+    for (size_t i = 0; i < chat.lineCount; ++i) {
+      JsonObjectConst source = lines[i].as<JsonObjectConst>();
+      const char *role = source["role"] | "assistant";
+      chat.lines[i].fromUser = !strcmp(role, "user");
+      chat.lines[i].text = limitedText(source["text"], 600, "chat.lines.text", result, log_);
+    }
   }
 
   OverlayFrame overlay;
@@ -192,7 +197,7 @@ FrameConsumeResult StateFrameConsumer::consume(const char *rawFrame) {
   renderer_.renderOverview(overview);
   renderer_.renderWeather(weatherStatus);
   renderer_.renderStatus(system);
-  renderer_.renderChat(chat);
+  if (hasChat) renderer_.renderChat(chat);
   renderer_.renderSaver(time);
   renderer_.renderOverlay(overlay);
   result.accepted = true;

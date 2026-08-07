@@ -141,7 +141,8 @@ cd firmware
 
 主固件现已持续监听 MS4030：16kHz PCM 经 microfrontend 和 `Okay Nabu` 模型做端侧
 唤醒推理；命中后主循环切入 `PG_CHAT`，显示“你好，有什么可以帮你？”占位字幕，
-I2S1 播放同句提示音，再自动录 3 秒，经 chunked HTTP POST 到 daemon 的 `:8463/audio`，
+I2S1 播放同句提示音，再自动录音（静音 700ms 自动收尾、满 8 秒强制截断），
+经 chunked HTTP POST 到 daemon 的 `:8463/audio`，
 daemon 返回 201 后在 `daemon/var/audio/` 留下 WAV。串口输入 `v` 仍可跳过模型直接录音，
 用于硬件验收和调试；串口输入 `p` 可单独播放唤醒提示音，`w` 可强制跑一遍完整唤醒链路；
 监听期间每秒输出一次音量和模型置信度诊断；正式中文模型替换只改构建期模型资产与元数据。

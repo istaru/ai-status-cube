@@ -139,13 +139,16 @@ cd firmware
 ./.venv-pioarduino/bin/pio device monitor -e mictest
 ```
 
-主固件现已持续监听 MS4030：16kHz PCM 经 microfrontend 和 `Okay Nabu` 模型做端侧
+主固件现已持续监听 MS4030：16kHz PCM 经 microfrontend 和“你好佑伊”模型做端侧
 唤醒推理；命中后主循环切入 `PG_CHAT`，显示“你好，有什么可以帮你？”占位字幕，
 I2S1 播放同句提示音，再自动录音（静音 700ms 自动收尾、满 8 秒强制截断），
 经 chunked HTTP POST 到 daemon 的 `:8463/audio`，
 daemon 返回 201 后在 `daemon/var/audio/` 留下 WAV。串口输入 `v` 仍可跳过模型直接录音，
 用于硬件验收和调试；串口输入 `p` 可单独播放唤醒提示音，`w` 可强制跑一遍完整唤醒链路；
 监听期间每秒输出一次音量和模型置信度诊断；正式中文模型替换只改构建期模型资产与元数据。
+模型输入为 `1×3×40`，必须连续填满 3 帧后再推理一次，不能每帧移动重叠窗口；该步幅逻辑
+已有本地回归测试。2026-08-09 真人说“你好佑依”实测概率达到 250/255，并成功完成
+提示音、8 秒录音、256000 bytes 上传和 HTTP 201 响应。
 提示音资源 `voice_prompt_data.h` 必须只包含 WAV 的 `data` 区块 PCM，不能按固定 44 字节跳过 WAV 头，
 因为 macOS 生成的 WAV 可能包含额外元数据区块。
 

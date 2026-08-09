@@ -10,12 +10,13 @@
 #include "tensorflow/lite/micro/micro_resource_variable.h"
 #include "tensorflow/lite/schema/schema_generated.h"
 
-#include "generated/okay_nabu_model.h"
+#include "generated/nihaoyouyi_model.h"
+#include "voice_feature_stride.h"
 
 namespace {
 constexpr int kSampleRate = 16000;
-constexpr size_t kFeatureStepMs = 10;
-constexpr size_t kTensorArenaSize = 26080;
+constexpr size_t kFeatureStepMs = kNihaoyouyiFeatureStepMs;
+constexpr size_t kTensorArenaSize = kNihaoyouyiTensorArenaSize;
 constexpr size_t kResourceVariableCount = 6;
 
 int8_t featureToInt8(uint16_t feature) {
@@ -55,7 +56,7 @@ class VoiceWakeRuntime {
   uint8_t lastProbability() const { return lastProbability_; }
 
   bool begin() {
-    model_ = tflite::GetModel(kOkayNabuModel);
+    model_ = tflite::GetModel(kNihaoyouyiModel);
     if (model_ == nullptr || model_->version() != TFLITE_SCHEMA_VERSION) {
       Serial.println("[wake] TFLite 模型版本不匹配");
       return false;
@@ -116,16 +117,14 @@ class VoiceWakeRuntime {
     }
     FrontendReset(&frontend_);
     memset(input_->data.int8, -128, input_->bytes);
-    Serial.printf("[wake] microWakeWord 已就绪：Okay Nabu，arena=%u bytes\n",
-                  static_cast<unsigned>(interpreter_->arena_used_bytes()));
+    Serial.printf("[wake] microWakeWord 已就绪：%s，arena=%u bytes\n", kNihaoyouyiWakeWord, static_cast<unsigned>(interpreter_->arena_used_bytes()));
     return true;
   }
 
-  bool feedFeature(const uint16_t *feature, int8_t *history, uint32_t nowMs,
-                   WakeDetectionGate *gate) {
-    memmove(history, history + 40, 80);
-    for (size_t i = 0; i < 40; ++i) history[80 + i] = featureToInt8(feature[i]);
-    memcpy(input_->data.int8, history, input_->bytes);
+  bool feedFeature(const uint16_t *feature, uint32_t nowMs, WakeDetectionGate *gate) {
+    int8_t quantizedFeature[40];
+    for (size_t i = 0; i < 40; ++i) quantizedFeature[i] = featureToInt8(feature[i]);
+    if (!stride_.push(quantizedFeature, input_->data.int8)) return false;
     if (interpreter_->Invoke() != kTfLiteOk) {
       Serial.println("[wake] TFLM Invoke 失败");
       return false;
@@ -134,8 +133,7 @@ class VoiceWakeRuntime {
     return gate->update(lastProbability_, nowMs);
   }
 
-  bool process(const int16_t *samples, size_t sampleCount, int8_t *history,
-               uint32_t nowMs, WakeDetectionGate *gate) {
+  bool process(const int16_t *samples, size_t sampleCount, uint32_t nowMs, WakeDetectionGate *gate) {
     if (!append(samples, sampleCount)) return false;
     bool detected = false;
     while (pendingCount_ >= 160) {
@@ -146,7 +144,7 @@ class VoiceWakeRuntime {
       pendingCount_ -= consumed;
       memmove(pendingSamples_, pendingSamples_ + consumed,
               pendingCount_ * sizeof(int16_t));
-      if (output.size == 40 && feedFeature(output.values, history, nowMs, gate)) {
+      if (output.size == 40 && feedFeature(output.values, nowMs, gate)) {
         detected = true;
       }
     }
@@ -155,7 +153,9 @@ class VoiceWakeRuntime {
 
   void reset() {
     pendingCount_ = 0;
+    stride_.reset();
     FrontendReset(&frontend_);
+    if (input_ != nullptr) memset(input_->data.int8, -128, input_->bytes);
     if (interpreter_ != nullptr && interpreter_->Reset() != kTfLiteOk) {
       Serial.println("[wake] TFLM 状态重置失败");
     }
@@ -184,6 +184,7 @@ class VoiceWakeRuntime {
   tflite::MicroInterpreter *interpreter_ = nullptr;
   TfLiteTensor *input_ = nullptr;
   TfLiteTensor *output_ = nullptr;
+  VoiceFeatureStride stride_{40, 3};
   FrontendState frontend_ = {};
   int16_t pendingSamples_[kPendingSamples] = {};
   size_t pendingCount_ = 0;
@@ -192,6 +193,8 @@ class VoiceWakeRuntime {
 
 static VoiceWakeRuntime runtime;
 
+VoiceWakeModel::VoiceWakeModel() : gate_(kNihaoyouyiProbabilityCutoff, kNihaoyouyiSlidingWindowSize, 1500) {}
+
 bool VoiceWakeModel::begin() {
   reset();
   ready_ = runtime.begin();
@@ -199,7 +202,6 @@ bool VoiceWakeModel::begin() {
 }
 
 void VoiceWakeModel::reset() {
-  memset(features_, -128, sizeof(features_));
   gate_.reset();
   lastProbability_ = 0;
   if (ready_) runtime.reset();
@@ -207,7 +209,9 @@ void VoiceWakeModel::reset() {
 
 bool VoiceWakeModel::feed(const int16_t *samples, size_t sampleCount, uint32_t nowMs) {
   if (!ready_) return false;
-  const bool detected = runtime.process(samples, sampleCount, features_, nowMs, &gate_);
+  const bool detected = runtime.process(samples, sampleCount, nowMs, &gate_);
   lastProbability_ = runtime.lastProbability();
   return detected;
 }
+
+uint8_t VoiceWakeModel::probabilityCutoff() const { return kNihaoyouyiProbabilityCutoff; }

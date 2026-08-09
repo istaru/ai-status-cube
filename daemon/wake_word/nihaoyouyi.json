@@ -1,0 +1,15 @@
+{
+  "type": "micro",
+  "wake_word": "你好佑伊",
+  "author": "Julian",
+  "model": "stream_state_internal_quant.tflite",
+  "trained_languages": ["zh"],
+  "version": 2,
+  "micro": {
+    "probability_cutoff": 0.97,
+    "feature_step_size": 10,
+    "sliding_window_size": 5,
+    "tensor_arena_size": 32768,
+    "minimum_esphome_version": "2024.7.0"
+  }
+}

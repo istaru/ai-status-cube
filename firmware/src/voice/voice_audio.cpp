@@ -205,9 +205,7 @@ void VoiceAudioCapture::listenForWake() {
     const uint32_t rms = frames == 0
         ? 0
         : static_cast<uint32_t>(sqrt(static_cast<double>(sumSquares) / frames));
-    Serial.printf("[wake-debug] frames=%u rms=%u peak=%d probability=%u threshold=247\n",
-                  static_cast<unsigned>(frames), static_cast<unsigned>(rms), peak,
-                  static_cast<unsigned>(wakeModel_.lastProbability()));
+    Serial.printf("[wake-debug] frames=%u rms=%u peak=%d probability=%u threshold=%u\n", static_cast<unsigned>(frames), static_cast<unsigned>(rms), peak, static_cast<unsigned>(wakeModel_.lastProbability()), static_cast<unsigned>(wakeModel_.probabilityCutoff()));
     lastWakeDebugMs_ = nowMs;
   }
   if (detected) {

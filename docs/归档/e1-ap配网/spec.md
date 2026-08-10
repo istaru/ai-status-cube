@@ -3,8 +3,8 @@
 ## 背景
 
 固件的 WiFi 凭据硬编码在 `firmware/include/secrets.h`，换网络必须重新编译刷机
-（`firmware/README.md` 已知边界之一）。参考 xiaozhi-esp32 的配网体验
-（2026-07-19 在本机板子上实测过），给摆件做同样的流程。
+（`firmware/README.md` 已知边界之一）。参考成熟开源设备的配网体验，给摆件做
+同样的流程。
 
 ## 用户流程
 

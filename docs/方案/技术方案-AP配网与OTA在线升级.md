@@ -160,8 +160,8 @@ flowchart TD
 | OTA 客户端 | `firmware/src/ota.h/.cpp` | `otaBoot` / `otaTick` / `otaOffer` 三个钩子 |
 | 待升级描述 | `firmware/src/ota_offer.h` | 值类型，不依赖 `Arduino.h`，故可进主机端测试 |
 | 升级页 | `firmware/src/pages/page_ota.h/.cpp` | 进度条 + 「别拔电」+ 失败态，全屏接管（页眉页脚一并让位） |
-| 固件分发 | `daemon/aicube_daemon/firmware_dist.py` | `publish` 动作、SHA256、manifest、帧字段 |
-| 设备口 | `daemon/aicube_daemon/server.py` | `:8465` 绑 `0.0.0.0`，`GET /firmware.bin` 与 `POST /device` |
+| 固件分发 | `daemon/aicube_daemon/use_cases/publish_firmware.py` + `adapters/repositories/firmware_store.py` | `publish` 动作、SHA256、manifest、帧字段 |
+| 设备口 | `daemon/aicube_daemon/adapters/controllers/device_server.py` | `:8465` 绑 `0.0.0.0`，`GET /firmware.bin` 与 `POST /device` |
 
 ### 4.1 三个 OTA 钩子的调用时机
 
@@ -200,7 +200,7 @@ const char *otaFailReason();    // 中文，仅 Failed 期间有意义
 ```
 
 ```python
-# daemon/aicube_daemon/firmware_dist.py
+# daemon/aicube_daemon/use_cases/publish_firmware.py
 def publish() -> dict:
     """把 .pio 产物拷进 dist、算 SHA256、写 manifest.json"""
 

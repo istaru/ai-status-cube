@@ -45,11 +45,7 @@ class ToolStatusFeed(ABC):
 
 
 class ToolStatusRegistry(ToolStatusFeed):
-    """在 Feed 之上，额外接收把外部事件路由给对应工具的能力。"""
-
-    @abstractmethod
-    def ingest_statusline(self, payload: dict) -> bool:
-        ...
+    """在 Feed 之上，额外接收报错事件路由能力。"""
 
     @abstractmethod
     def mark_error(self, tool: str, now: float, hold: float) -> bool:

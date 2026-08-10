@@ -17,7 +17,10 @@
 
 #include <Arduino.h>
 #include <driver/i2s.h>
+#include <mp3dec.h>
 #include <math.h>
+
+#include "song_data.h"
 
 namespace {
 
@@ -35,6 +38,7 @@ constexpr float kAmplitude = 0.60f;
 constexpr bool kUseSquare = false;
 
 int16_t g_chunk[kChunkFrames * 2];  // 立体声交织，左右写同一份（功放是单声道）
+int16_t g_mp3Pcm[MAX_NCHAN * MAX_NSAMP * MAX_NGRAN];
 
 void i2sSetup() {
   i2s_config_t cfg = {};
@@ -112,6 +116,74 @@ void playSilence(uint32_t durationMs) {
   }
 }
 
+void playSongForever() {
+  Serial.printf("[song] 开始循环播放 MP3，文件=%u bytes\n",
+                static_cast<unsigned>(yoy_song_mp3_len));
+  while (true) {
+    HMP3Decoder decoder = MP3InitDecoder();
+    if (!decoder) {
+      Serial.println("[song] MP3 解码器初始化失败");
+      delay(1000);
+      continue;
+    }
+
+    size_t offset = 0;
+    uint32_t decodedFrames = 0;
+    while (offset < yoy_song_mp3_len) {
+      int remaining = static_cast<int>(yoy_song_mp3_len - offset);
+      unsigned char *input = const_cast<unsigned char *>(yoy_song_mp3 + offset);
+      const int syncOffset = MP3FindSyncWord(input, remaining);
+      if (syncOffset < 0) break;
+      input += syncOffset;
+      remaining -= syncOffset;
+
+      const int error = MP3Decode(decoder, &input, &remaining, g_mp3Pcm, 0);
+      if (error != ERR_MP3_NONE) {
+        offset += static_cast<size_t>(syncOffset + 1);
+        continue;
+      }
+
+      MP3FrameInfo info = {};
+      MP3GetLastFrameInfo(decoder, &info);
+      if (info.samprate != kSampleRate || info.bitsPerSample != 16 ||
+          (info.nChans != 1 && info.nChans != 2)) {
+        Serial.printf("[song] 不支持的 MP3 帧：rate=%d bits=%d chans=%d\n",
+                      info.samprate, info.bitsPerSample, info.nChans);
+        offset = yoy_song_mp3_len;
+        break;
+      }
+
+      const size_t samples = static_cast<size_t>(info.outputSamps);
+      if (info.nChans == 2) {
+        size_t written = 0;
+        i2s_write(kI2sPort, g_mp3Pcm, samples * sizeof(int16_t), &written,
+                  portMAX_DELAY);
+        decodedFrames += static_cast<uint32_t>(samples / 2);
+      } else {
+        for (size_t i = 0; i < samples; ++i) {
+          g_chunk[(i % kChunkFrames) * 2] = g_mp3Pcm[i];
+          g_chunk[(i % kChunkFrames) * 2 + 1] = g_mp3Pcm[i];
+          if (i % kChunkFrames == kChunkFrames - 1 || i + 1 == samples) {
+            const size_t frames = i % kChunkFrames == kChunkFrames - 1
+                ? kChunkFrames
+                : (i % kChunkFrames) + 1;
+            size_t written = 0;
+            i2s_write(kI2sPort, g_chunk, frames * 2 * sizeof(int16_t),
+                      &written, portMAX_DELAY);
+          }
+        }
+        decodedFrames += static_cast<uint32_t>(samples);
+      }
+      offset = static_cast<size_t>(input - yoy_song_mp3);
+    }
+
+    i2s_zero_dma_buffer(kI2sPort);
+    MP3FreeDecoder(decoder);
+    Serial.printf("[song] 播放结束，已解码=%lu 帧，立即从头循环\n",
+                  static_cast<unsigned long>(decodedFrames));
+  }
+}
+
 }  // namespace
 
 void setup() {
@@ -124,20 +196,9 @@ void setup() {
 
   i2sSetup();
 
-  // 开机三连音（Do-Mi-Sol），听到就说明通路 OK
-  Serial.println("[play] 开机提示音 523 / 659 / 784 Hz");
-  playTone(523.25f, 150);
-  playTone(659.25f, 150);
-  playTone(783.99f, 250);
-  playSilence(50);
-  Serial.println("[play] 完成。之后每 3 秒响一声 1kHz 短音。");
+  delay(300);
+  playSongForever();
 }
 
 void loop() {
-  static uint32_t count = 0;
-  delay(3000);
-  count++;
-  Serial.printf("[play] 第 %lu 声 1kHz\n", static_cast<unsigned long>(count));
-  playTone(1000.0f, 200);
-  playSilence(30);
 }

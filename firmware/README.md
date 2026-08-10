@@ -292,10 +292,10 @@ dump），确认渲染缓冲区里的渐变本身完全干净（列向单调平�
 
 ## 后续项（点屏后已完成）
 
-- ~~总览页上下文显示 `0%`~~ → **已接实时数据**：`~/.claude/settings.json` 的
-  `statusLine.command` 已指向 `daemon/hooks/claude-statusline-forward.sh`
-  （异步 POST statusLine JSON 到 daemon `:8463` 后再原样调用原
-  `statusline-command.sh`，显示零改动），摆件现按真实会话上下文% 显示；
+- ~~总览页上下文显示 `0%`~~ → **Codex 已接实时数据**：daemon 旁路读取
+  `~/.codex/sessions/**/rollout-*.jsonl`，摆件按 Codex 日志中的 token_count 显示上下文%；
+  Claude 改为旁路读取 `~/.claude/projects/**/*.jsonl`，日志没有可靠的上下文窗口分母，
+  Claude 上下文% 暂为 `0`；
 - ~~daemon 需手动启动~~ → **已配开机自启**：LaunchAgent
   `~/Library/LaunchAgents/com.aicube.daemon.plist`（`/usr/bin/python3 -m
   aicube_daemon`，`RunAtLoad`+`KeepAlive`，日志在

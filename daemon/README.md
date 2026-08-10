@@ -23,7 +23,7 @@ nc 127.0.0.1 8462
 ## 架构
 
 ```
-Claude Code ──statusLine 钩子──▶ HTTP :8463 ─┐
+Claude Code ──~/.claude/projects 会话日志解析──┐
 摆件 PCM 录音 ──/audio──────────────────────┤──▶ 聚合 ──▶ TCP :8462 推送 ──▶ 摆件
 Codex CLI  ──~/.codex 会话日志解析──────────┤         └──▶ UDP :8464 发现广播
 Grok       ──（占位，未安装）───────────────┤
@@ -54,7 +54,7 @@ aicube_daemon/
     interfaces.py       — 抽象接口（端口）＝依赖倒置边界
     build_state_frame.py— 组一帧（firmware 字段/阈值经端口与 FrameSettings 注入）
     run_loop.py         — 主循环节拍：采集→组帧→推送
-    ingest.py           — 接收 statusline / 报错 / 字幕 / 音频四条入站
+    ingest.py           — 接收报错 / 字幕 / 音频三条入站
     publish_firmware.py — 发布固件
 
   adapters/        ③ 接口适配器（格式转换 + 具体实现，实现 interfaces）
@@ -76,8 +76,8 @@ tests/
 > 注：截图式标准布局里 `adapters/` 还常有 `models.py`（ORM）；本项目不落数据库，
 > 故省略。`repositories/` 在这里承载固件产物的读写（最贴近 Repository 语义）。
 
-- **Claude**：`hooks/claude-statusline-forward.sh` 已挂入 `~/.claude/settings.json`
-  的 `statusLine`，每次刷新把 JSON 异步转发给 daemon（daemon 不在也不影响显示）。
+- **Claude**：旁路解析 `~/.claude/projects/<项目>/*.jsonl`（模型名取 assistant
+  事件，文件 mtime 判定活动）。Claude 日志没有可靠的上下文窗口分母，当前上下文百分比为 0。
 - **Codex**：旁路解析 `~/.codex/sessions/**/rollout-*.jsonl`（模型名 + token_count
   事件算上下文百分比），文件 mtime 判定活动。基于 codex-cli 0.144.x 实测格式。
 - **Grok**：占位插件，恒显「未运行」，装了 grok CLI 后补实现。
@@ -120,7 +120,7 @@ curl -s -X POST http://127.0.0.1:8463/chat \
 
 ## 报错事件打点（A8 皱眉表情）
 
-statusLine 等数据源里没有现成的报错信号，daemon 开了一个通用 HTTP 入口，
+各工具状态日志里没有现成的报错信号，daemon 开了一个通用 HTTP 入口，
 任何脚本/钩子检测到某工具报错时 POST 一下即可，机器人皱眉 30 秒：
 
 ```bash
@@ -132,7 +132,7 @@ curl -s -X POST http://127.0.0.1:8463/event \
 ## 语音 PCM 上行（V2' 第一条垂直切片）
 
 daemon 已实现 `POST /audio`，端口仍是 `:8463`，监听局域网地址供摆件上传；
-`/statusline`、`/event`、`/chat` 仍只接受本机请求。请求体是原始
+`/event`、`/chat` 仍只接受本机请求。请求体是原始
 PCM，可用 `Content-Length` 或 HTTP chunked 传输，必须带以下请求头：
 
 ```text
@@ -208,7 +208,7 @@ cd ../daemon && python3 -m aicube_daemon publish  # 再发布（零参数）
 知道升级到底成没成、还是悄悄回滚了。采集器终端会直接打印结果。
 
 `HTTP_INGEST_PORT`（:8463）同时承载本机打点和摆件 `/audio`。服务监听局域网以便摆件
-上传，但 `/statusline`、`/event`、`/chat` 会拒绝非本机来源；音频接口是唯一的局域网
+上传，但 `/event`、`/chat` 会拒绝非本机来源；音频接口是唯一的局域网
 入口。OTA 仍使用独立的 `:8465`。
 
 ## 测试

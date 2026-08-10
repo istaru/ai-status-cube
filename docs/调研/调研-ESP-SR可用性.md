@@ -28,7 +28,7 @@ ESP-SR **支持当前 ESP32-S3 N16R8 硬件，但不能直接作为普通 Arduin
 
 ## 3. 中文预训练词与自定义中文唤醒词
 
-官方 WakeNet9/WakeNet9l 已包含大量中文或中英混合唤醒词，例如：`Hi 乐鑫`、`你好小智`、`你好喵伴`、`小爱同学`、`你好小鑫`、`小美同学`、`小龙小龙`、`喵喵同学`、`你好小益`、`你好小安`、`你好小瑞`、`嗨小欧`、`嗨小象`、`你好星宝`等；完整名称和模型标识以官方清单为准。[官方预训练模型清单](https://github.com/espressif/esp-sr/tree/2f8c4b0459db5bbb39abd77adae27962d6d94bcb#wake-word-engine)、[官方 Kconfig 模型清单](https://github.com/espressif/esp-sr/blob/2f8c4b0459db5bbb39abd77adae27962d6d94bcb/Kconfig.projbuild)
+官方 WakeNet9/WakeNet9l 已包含大量中文或中英混合唤醒词，例如：`Hi 乐鑫`、`你好喵伴`、`小爱同学`、`你好小鑫`、`小美同学`、`小龙小龙`、`喵喵同学`、`你好小益`、`你好小安`、`你好小瑞`、`嗨小欧`、`嗨小象`、`你好星宝`等；完整名称和模型标识以官方清单为准。[官方预训练模型清单](https://github.com/espressif/esp-sr/tree/2f8c4b0459db5bbb39abd77adae27962d6d94bcb#wake-word-engine)、[官方 Kconfig 模型清单](https://github.com/espressif/esp-sr/blob/2f8c4b0459db5bbb39abd77adae27962d6d94bcb/Kconfig.projbuild)
 
 当前需要的“佑伊 / 你好佑伊 / 佑伊你好 / Hi 佑伊”没有完全匹配的官方预训练模型；“你好小益”等近似文本不能视为等价模型。
 

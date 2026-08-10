@@ -56,16 +56,13 @@ flowchart TD
 ```mermaid
 flowchart TD
     A[HTTP接收 0.0.0.0:8463] --> B{路径与来源校验}
-    B -->|/statusline| C[IngestController.statusline]
     B -->|/event| D[IngestController.event]
     B -->|/chat| E[IngestController.chat]
     B -->|/audio| L[IngestController.audio]
-    C --> F[IngestStatusLine 用例]
     D --> G[MarkToolError 用例]
     E --> H[IngestChat 用例]
     L --> M[IngestAudio 用例]
-    F --> I[CollectorGroup 路由给claude采集器]
-    G --> J[CollectorGroup 按工具路由报错打点]
+    G --> I[CollectorGroup 按工具路由报错打点]
     H --> K[ChatService 聚合成字幕页数据]
     M --> N[AudioService 校验并落盘 WAV]
 ```
@@ -455,7 +452,7 @@ def run():
 | 端口 | 绑定 | 协议 | 用途 |
 |---|---|---|---|
 | 8462 | 0.0.0.0 | TCP | 状态帧推送给摆件 |
-| 8463 | 0.0.0.0 | HTTP | 本机入站：/statusline、/event、/chat；局域网入站：/audio |
+| 8463 | 0.0.0.0 | HTTP | 本机入站：/event、/chat；局域网入站：/audio |
 | 8464 | 广播 | UDP | 发现广播 `AICUBE1 tcp=8462` |
 | 8465 | 0.0.0.0 | HTTP | OTA 设备口：GET /firmware.bin、POST /device |
 

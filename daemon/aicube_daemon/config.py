@@ -47,6 +47,9 @@ BRIGHTNESS_NIGHT = 25     # 夜间背光 %
 CODEX_SESSIONS_DIR = Path.home() / ".codex" / "sessions"
 CODEX_SESSION_FRESH = 6 * 60 * 60  # 只把 N 秒内有改动的会话文件视为「可能开着」
 
+CLAUDE_PROJECTS_DIR = Path.home() / ".claude" / "projects"
+CLAUDE_SESSION_FRESH = 6 * 60 * 60
+
 GEMINI_TMP_DIR = Path.home() / ".gemini" / "tmp"        # Gemini CLI 每项目一个 hash 目录
 GEMINI_SETTINGS = Path.home() / ".gemini" / "settings.json"  # 模型名从这里读
 GEMINI_SESSION_FRESH = 6 * 60 * 60
@@ -67,7 +70,7 @@ TOOL_SLOTS = ["claude", "codex", "grok", "gemini"]
 
 # ---- OTA 在线升级（见 docs/adr/0005-OTA在线升级.md）----
 # 设备端口独立于 HTTP_INGEST_PORT：8463 绑 0.0.0.0 是为了让摆件的 /audio 录音
-# 能进来，/statusline、/event、/chat 仍按来源 IP 只收本机。这个端口同样绑
+# 能进来，/event、/chat 仍按来源 IP 只收本机。这个端口同样绑
 # 0.0.0.0，只提供 /firmware.bin 与 /device，与收数据的入站口职责分开。
 HTTP_DEVICE_PORT = 8465
 # 已发布的固件放这儿。编译产物待在 .pio 里不算发布——必须显式跑 publish。

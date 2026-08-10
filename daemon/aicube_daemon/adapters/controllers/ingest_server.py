@@ -1,6 +1,5 @@
 # 驱动：HTTP 接收端（HTTP Ingest Server）
 # 监听局域网：/audio 接收摆件 PCM；其他入站仍只接受本机脚本/钩子：
-#   POST /statusline  Claude statusLine 钩子
 #   POST /event       报错事件打点（A8 表情）
 #   POST /chat        对话字幕（A6）
 #   POST /audio       16kHz/16bit/单声道 PCM（V2'）
@@ -69,10 +68,9 @@ def _read_body(handler, max_bytes=None):
 
 
 def start_ingest_server(controller, host=None, port=None):
-    """controller 需提供 statusline/event/chat/audio 方法；返回 HTTP 服务实例。"""
+    """controller 需提供 event/chat/audio 方法；返回 HTTP 服务实例。"""
 
     routes = {
-        "/statusline": (controller.statusline, 503),
         "/event": (controller.event, 400),
         "/chat": (controller.chat, 400),
     }
@@ -119,7 +117,7 @@ def start_ingest_server(controller, host=None, port=None):
             self.end_headers()
 
         def log_message(self, *args):
-            pass  # statusline 刷新频繁，不刷屏
+            pass  # 入站服务不刷屏
 
     httpd = ThreadingHTTPServer((host or config.HTTP_INGEST_BIND,
                                  config.HTTP_INGEST_PORT if port is None else port),

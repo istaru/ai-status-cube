@@ -39,7 +39,7 @@
    `https://github.com/kahrendt/microWakeWord/blob/main/notebooks/basic_training_notebook.ipynb`
    → Open in Colab。
 2. 旧账号创建的私有 notebook 副本无法直接继承，重新从官方 notebook 复制。
-3. 按 `docs/技术方案/技术方案-中文唤醒词训练指南.md` 执行：
+3. 按 `docs/方案/技术方案-中文唤醒词训练指南.md` 执行：
    - 安装依赖并重启；
    - 换 Piper 中文音色 `huayan` / `chaowen` / `xiao_ya`；
    - 先试听「你好佑伊」；
@@ -75,9 +75,9 @@
 
 适合先趟通 ESP-SR 接入流程，不适合直接满足正式唤醒词：
 
-- 官方 WakeNet9/9l 有许多中文预训练词，如「Hi 乐鑫」「你好小智」「小爱同学」「你好小鑫」
+- 官方 WakeNet9/9l 有许多中文预训练词，如「Hi 乐鑫」「小爱同学」「你好小鑫」
   等，但**没有「你好佑伊」或「佑伊」**。
-- 先用一个官方中文词做真机链路验证，别把「你好小智」当成正式词长期用。
+- 先用一个官方中文词做真机链路验证，不把临时验证词当成正式词长期使用。
 
 ### 5.2 社区 TTS 模型申请
 
@@ -224,7 +224,7 @@ uint8_t lastProbability() const;
 ## 10. 结论
 
 如果你想现在就「去 Google Colab 训练」，请继续保持 microWakeWord，按
-`docs/技术方案/技术方案-中文唤醒词训练指南.md` 执行。
+`docs/方案/技术方案-中文唤醒词训练指南.md` 执行。
 
 本技术方案只在如下情况启用：已拿到官方社区 TTS 模型或付费定制的「你好佑伊」
 WakeNet 模型，或你决定先接受一个官方预训练中文词，不再追求 Arbitrary 词自训。

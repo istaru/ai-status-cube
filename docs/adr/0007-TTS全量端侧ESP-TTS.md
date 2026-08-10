@@ -38,4 +38,4 @@ ADR-0006 原定 TTS 走火山引擎云端（按字符计费，后付费 3 元/�
 - ESP-TTS 官方文档：
   https://docs.espressif.com/projects/esp-sr/zh_CN/latest/esp32s3/speech_synthesis/readme.html
 - 调研细节：[功能特性.md](../产品/功能特性.md) B15；
-  实现设计：[技术方案-语音链路.md](../技术方案/技术方案-语音链路.md) 3.5 节
+  实现设计：[技术方案-语音链路.md](../方案/技术方案-语音链路.md) 3.5 节

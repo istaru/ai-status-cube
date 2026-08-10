@@ -37,7 +37,6 @@ class TestAudioIngestHttp(unittest.TestCase):
     def test_chunked_pcm上传返回回执并落盘(self):
         with tempfile.TemporaryDirectory() as directory:
             controller = IngestController(
-                lambda payload: True,
                 lambda tool, now, hold: True,
                 lambda payload: True,
                 IngestAudio(AudioService(Path(directory))),
@@ -74,7 +73,6 @@ class TestAudioIngestHttp(unittest.TestCase):
     def test_负数chunk大小返回400(self):
         with tempfile.TemporaryDirectory() as directory:
             controller = IngestController(
-                lambda payload: True,
                 lambda tool, now, hold: True,
                 lambda payload: True,
                 IngestAudio(AudioService(Path(directory))),

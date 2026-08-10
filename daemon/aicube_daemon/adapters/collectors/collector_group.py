@@ -19,13 +19,6 @@ class CollectorGroup(ToolStatusRegistry):
     def poll(self, now: float):
         return [self._poll_slot(tool, now) for tool in self._slots]
 
-    def ingest_statusline(self, payload: dict) -> bool:
-        collector = self._collectors.get("claude")
-        if not collector:
-            return False
-        collector.ingest(payload)
-        return True
-
     def mark_error(self, tool: str, now: float, hold: float) -> bool:
         collector = self._collectors.get(tool)
         if not collector:

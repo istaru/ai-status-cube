@@ -28,8 +28,7 @@ from ..adapters.services.audio_service import AudioService
 from ..adapters.services.frame_serializer import to_line
 from ..adapters.services.push_service import TcpPushServer
 from ..use_cases.build_state_frame import BuildStateFrame, FrameSettings
-from ..use_cases.ingest import (IngestAudio, IngestChat, IngestStatusLine,
-                                MarkToolError)
+from ..use_cases.ingest import IngestAudio, IngestChat, MarkToolError
 from ..use_cases.publish_firmware import PublishFirmware
 from ..use_cases.run_loop import RunDaemonLoop
 
@@ -69,8 +68,7 @@ def run():
     firmware_catalog = DiskFirmwareCatalog(firmware_store)
     push = TcpPushServer(encode=to_line)
     ingest_controller = IngestController(
-        IngestStatusLine(registry), MarkToolError(registry), IngestChat(chat),
-        IngestAudio(audio))
+        MarkToolError(registry), IngestChat(chat), IngestAudio(audio))
 
     # ② 应用业务规则
     build_frame = BuildStateFrame(firmware_catalog, _frame_settings())

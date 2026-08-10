@@ -35,15 +35,10 @@ def _pcm_clip_from_headers(pcm: bytes, headers: dict) -> PcmClip:
 
 
 class IngestController:
-    def __init__(self, ingest_statusline, mark_error, ingest_chat,
-                 ingest_audio=None):
-        self._ingest_statusline = ingest_statusline
+    def __init__(self, mark_error, ingest_chat, ingest_audio=None):
         self._mark_error = mark_error
         self._ingest_chat = ingest_chat
         self._ingest_audio = ingest_audio
-
-    def statusline(self, payload: dict) -> bool:
-        return self._ingest_statusline(payload)
 
     def event(self, payload: dict) -> bool:
         # {"tool": "claude", "event": "error"} → 该工具皱眉 ERROR_FACE_HOLD 秒

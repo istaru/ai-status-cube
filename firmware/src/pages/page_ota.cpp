@@ -20,6 +20,80 @@ lv_obj_t *otaHint = nullptr;
 int lastPercent = -1;
 bool lastFailed = false;
 bool applied = false;
+bool pendingFailed = false;
+int32_t otaBarValue = 0;
+int32_t otaBarTarget = 0;
+
+void otaOpa(void *var, int32_t value) {
+  lv_obj_set_style_opa(static_cast<lv_obj_t *>(var), static_cast<lv_opa_t>(value), LV_PART_MAIN);
+}
+
+void otaApplyMode(bool failed) {
+  // 两组元素互斥显示，对应预览页的 [data-ota="run"] / [data-ota="fail"]
+  lv_obj_t *runOnly[] = {otaBar, otaPct, otaWarn};
+  lv_obj_t *failOnly[] = {otaWhy, otaHint};
+  for (lv_obj_t *o : runOnly) {
+    if (failed) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else        lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN);
+  }
+  for (lv_obj_t *o : failOnly) {
+    if (failed) lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else        lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+  }
+  lv_label_set_text(otaTitle, failed
+      // 升级失败，已回到旧版本 / 正在升级
+      ? "\xE5\x8D\x87\xE7\xBA\xA7\xE5\xA4\xB1\xE8\xB4\xA5\xEF\xBC\x8C\xE5\xB7\xB2"
+        "\xE5\x9B\x9E\xE5\x88\xB0\xE6\x97\xA7\xE7\x89\x88\xE6\x9C\xAC"
+      : "\xE6\xAD\xA3\xE5\x9C\xA8\xE5\x8D\x87\xE7\xBA\xA7");
+  if (!failed) {
+    lastPercent = -1;
+    otaBarValue = 0;
+    otaBarTarget = 0;
+    lv_bar_set_value(otaBar, 0, LV_ANIM_OFF);
+  }
+}
+
+void otaFadeInReady(lv_anim_t *) {
+  lv_obj_set_style_opa(otaPage, LV_OPA_COVER, LV_PART_MAIN);
+}
+
+void otaFadeOutReady(lv_anim_t *) {
+  otaApplyMode(pendingFailed);
+  lv_anim_t in;
+  lv_anim_init(&in);
+  lv_anim_set_var(&in, otaPage);
+  lv_anim_set_exec_cb(&in, otaOpa);
+  lv_anim_set_values(&in, LV_OPA_TRANSP, LV_OPA_COVER);
+  lv_anim_set_duration(&in, 160);
+  lv_anim_set_path_cb(&in, lv_anim_path_ease_out);
+  lv_anim_set_ready_cb(&in, otaFadeInReady);
+  lv_anim_start(&in);
+}
+
+void otaTransition(bool failed) {
+  pendingFailed = failed;
+  lv_opa_t from = lv_obj_get_style_opa(otaPage, LV_PART_MAIN);
+  lv_anim_del(otaPage, otaOpa);
+  lv_anim_t out;
+  lv_anim_init(&out);
+  lv_anim_set_var(&out, otaPage);
+  lv_anim_set_exec_cb(&out, otaOpa);
+  lv_anim_set_values(&out, from, LV_OPA_TRANSP);
+  lv_anim_set_duration(&out, 120);
+  lv_anim_set_path_cb(&out, lv_anim_path_ease_out);
+  lv_anim_set_ready_cb(&out, otaFadeOutReady);
+  lv_anim_start(&out);
+}
+
+void otaProgressAnim(void *, int32_t value) {
+  otaBarValue = value;
+  lv_bar_set_value(otaBar, value, LV_ANIM_OFF);
+}
+
+void otaProgressReady(lv_anim_t *) {
+  otaBarValue = otaBarTarget;
+  lv_bar_set_value(otaBar, otaBarTarget, LV_ANIM_OFF);
+}
 
 lv_obj_t *centerLabel(lv_obj_t *parent, const lv_font_t *font, uint16_t color) {
   lv_obj_t *label = lv_label_create(parent);
@@ -61,6 +135,8 @@ lv_obj_t *otaPageCreate(lv_obj_t *parent) {
   lv_obj_set_style_bg_opa(otaBar, LV_OPA_COVER, LV_PART_INDICATOR);
   lv_bar_set_range(otaBar, 0, 100);
   lv_bar_set_value(otaBar, 0, LV_ANIM_OFF);
+  otaBarValue = 0;
+  otaBarTarget = 0;
 
   otaPct = centerLabel(page, &lv_font_montserrat_12, FOOT_C);
   lv_label_set_text(otaPct, "0%");
@@ -84,25 +160,13 @@ void otaPageUpdate() {
   if (!otaPage) return;
   bool failed = otaPhase() == OtaPhase::Failed;
 
-  if (failed != lastFailed || !applied) {
+  if (!applied) {
     applied = true;
     lastFailed = failed;
-    // 两组元素互斥显示，对应预览页的 [data-ota="run"] / [data-ota="fail"]
-    lv_obj_t *runOnly[] = {otaBar, otaPct, otaWarn};
-    lv_obj_t *failOnly[] = {otaWhy, otaHint};
-    for (lv_obj_t *o : runOnly) {
-      if (failed) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
-      else        lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN);
-    }
-    for (lv_obj_t *o : failOnly) {
-      if (failed) lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN);
-      else        lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
-    }
-    lv_label_set_text(otaTitle, failed
-        // 升级失败，已回到旧版本 / 正在升级
-        ? "\xE5\x8D\x87\xE7\xBA\xA7\xE5\xA4\xB1\xE8\xB4\xA5\xEF\xBC\x8C\xE5\xB7\xB2"
-          "\xE5\x9B\x9E\xE5\x88\xB0\xE6\x97\xA7\xE7\x89\x88\xE6\x9C\xAC"
-        : "\xE6\xAD\xA3\xE5\x9C\xA8\xE5\x8D\x87\xE7\xBA\xA7");
+    otaApplyMode(failed);
+  } else if (failed != lastFailed) {
+    lastFailed = failed;
+    otaTransition(failed);
   }
 
   if (failed) {
@@ -113,7 +177,21 @@ void otaPageUpdate() {
   int percent = otaProgressPercent();
   if (percent == lastPercent) return;
   lastPercent = percent;
-  lv_bar_set_value(otaBar, percent, LV_ANIM_OFF);
+  otaBarTarget = percent;
+  lv_anim_del(&otaBarValue, otaProgressAnim);
+  if (otaBarValue == percent) {
+    lv_bar_set_value(otaBar, percent, LV_ANIM_OFF);
+  } else {
+    lv_anim_t progress;
+    lv_anim_init(&progress);
+    lv_anim_set_var(&progress, &otaBarValue);
+    lv_anim_set_exec_cb(&progress, otaProgressAnim);
+    lv_anim_set_values(&progress, otaBarValue, percent);
+    lv_anim_set_duration(&progress, 160);
+    lv_anim_set_path_cb(&progress, lv_anim_path_linear);
+    lv_anim_set_ready_cb(&progress, otaProgressReady);
+    lv_anim_start(&progress);
+  }
   char text[8];
   snprintf(text, sizeof(text), "%d%%", percent);
   lv_label_set_text(otaPct, text);

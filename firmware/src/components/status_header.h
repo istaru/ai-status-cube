@@ -9,6 +9,6 @@
 void statusHeaderCreate(lv_obj_t *parent);
 void statusHeaderUpdate(const SystemStatusFrame &frame);
 
-// 对话页要满屏，切到那一页时整块压下去；见 pages/page_chrome.h
+// 对话页要满屏，切到那一页时整块淡出；见 pages/page_chrome.h
 void statusHeaderSetVisible(bool visible);
 

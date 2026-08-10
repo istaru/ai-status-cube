@@ -41,6 +41,8 @@
     /* usage 条固定用这个蓝色，不跟品牌色走——usage 只会出现在 Claude 卡片
        （橙色）里，蓝色和橙色对比明显，一眼就能分清"这条是额度不是上下文" */
     --usage: #7fa8ff;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 
     --font-sans: "Segoe UI", ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
     --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Consolas, "SFMono-Regular", Menlo, monospace;
@@ -148,11 +150,16 @@
     box-shadow: 0 0 0 1px #000, inset 0 0 26px rgba(0,0,0,.65);
     position: relative;
     overflow: hidden;
+    transition: filter 350ms var(--ease-in-out);
     font-family: var(--font-mono);
     color: #cfd8e6;
     font-variant-numeric: tabular-nums;
   }
-  .page { position: absolute; inset: 0; display: none; flex-direction: column; padding: 13px 15px; }
+  .page {
+    position: absolute; inset: 0; display: flex; flex-direction: column; padding: 13px 15px;
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity 160ms var(--ease-in-out), visibility 0s linear 160ms;
+  }
 
   /* ---- 无 JS 切换：radio + label + 兄弟选择器 ----
      手机端的文件预览器可能不执行脚本（实测：按钮只剩 CSS 按压高亮、页面不切）。
@@ -163,23 +170,33 @@
   #pg-chat:checked ~ .cube [data-page="chat"],
   #pg-saver:checked ~ .cube [data-page="saver"],
   #pg-ota:checked ~ .cube [data-page="ota"],
-  #pg-provision:checked ~ .cube [data-page="provision"] { display: flex; }
+  #pg-provision:checked ~ .cube [data-page="provision"] {
+    opacity: 1; visibility: visible; pointer-events: auto;
+    transition: opacity 160ms var(--ease-in-out), visibility 0s linear 0s;
+  }
   /* 总览页是贴边九宫格，不要 page 自带内边距/flex，留给网格自己切 */
-  #pg-overview:checked ~ .cube [data-page="overview"] { display: block; padding: 0; }
+  #pg-overview:checked ~ .cube [data-page="overview"] {
+    display: block; padding: 0; opacity: 1; visibility: visible; pointer-events: auto;
+    transition: opacity 160ms var(--ease-in-out), visibility 0s linear 0s;
+  }
 
   /* 对话页要满屏：字幕最多四行，天气页眉/系统状态栏/页脚都会压在字上，
      所以那一页整套外框都不出现（页脚直接不写进对话页的 DOM）。
      真机对应 firmware/src/pages/page_chrome.h 的 pageShowsChrome()。 */
   #pg-chat:checked ~ .cube .weather-head,
-  #pg-chat:checked ~ .cube .status-head { display: none; }
+  #pg-chat:checked ~ .cube .status-head {
+    opacity: 0; visibility: hidden;
+    transition: opacity 160ms var(--ease-out), visibility 0s linear 160ms;
+  }
 
   /* ---- 顶部电量横幅：凌驾于所有页面之上 ---- */
   .banner {
     position: absolute; top: 0; left: 0; right: 0; z-index: 6;
     text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .05em;
-    padding: 5px 0; transform: translateY(-100%); transition: transform .2s steps(3, end);
+    padding: 5px 0; opacity: 0;
+    transition: opacity .2s ease;
   }
-  .banner.show { transform: translateY(0); }
+  .banner.show { opacity: 1; }
   .banner.warn { background: var(--danger); color: #1a0002; animation: blink 1.1s steps(1) infinite; }
   .banner.good { background: var(--good); color: #04220f; }
 
@@ -196,6 +213,7 @@
     /* 字体与字号跟页脚（.page-foot）走：点阵字在这一档太挤，文字统一纯白 */
     font-size: 9px; line-height: 11px; color: #fff;
     font-variant-numeric: tabular-nums; pointer-events: none;
+    transition: opacity 160ms var(--ease-out), visibility 0s linear 0s;
   }
   .status-speed { white-space: nowrap; }
   /* ---- 全局左上角天气：与右侧状态栏同层。
@@ -207,6 +225,7 @@
     box-sizing: border-box; overflow: hidden; white-space: nowrap; pointer-events: none;
     font-size: 9px; letter-spacing: .08em; color: #aeb6c4;
     padding: 2px 8px;
+    transition: opacity 160ms var(--ease-out), visibility 0s linear 0s;
   }
   /* 温度与区间不再分色，跟页脚一样整行单色 */
   .weather-now, .weather-range { color: inherit; }
@@ -265,6 +284,9 @@
     box-shadow: 0 0 10px -1px var(--rc);
     animation: faceWork 1.2s ease-in-out infinite, faceSway 1.6s ease-in-out infinite;
   }
+  .tile-card:nth-child(2).working .face { animation-delay: .06s, .06s; }
+  .tile-card:nth-child(3).working .face { animation-delay: .12s, .12s; }
+  .tile-card:nth-child(4).working .face { animation-delay: .18s, .18s; }
   @keyframes faceWork {
     0%, 100% { scale: 1; }
     50% { scale: 1.04; }
@@ -549,9 +571,17 @@
      两个状态用 radio 切换，无 JS 也能看：升级中 / 失败已回滚。
      真机对应 firmware/src/pages/page_ota.cpp。 ---- */
   .ota-page { align-items: center; justify-content: center; gap: 10px; text-align: center; }
-  .ota-body { display: none; flex-direction: column; align-items: center; gap: 10px; }
+  .ota-body {
+    display: none; opacity: 0; transform: scale(.97);
+    flex-direction: column; align-items: center; gap: 10px;
+    transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out), display 0s allow-discrete;
+  }
   #ota-run:checked ~ .cube [data-ota="run"],
-  #ota-fail:checked ~ .cube [data-ota="fail"] { display: flex; }
+  #ota-fail:checked ~ .cube [data-ota="fail"] { display: flex; opacity: 1; transform: scale(1); }
+  @starting-style {
+    #ota-run:checked ~ .cube [data-ota="run"],
+    #ota-fail:checked ~ .cube [data-ota="fail"] { opacity: 0; transform: scale(.97); }
+  }
   .ota-logo {
     font-family: var(--font-pixel); font-size: 40px; font-weight: 400;
     letter-spacing: 0; color: #f2f4f8;
@@ -573,7 +603,10 @@
   /* 升级页全屏接管：页眉两块（天气/网速）是页面级同层常驻，这里显式让位。
      页脚不用管——它是页内元素，本来就不会出现在这一页。 */
   #pg-ota:checked ~ .cube .weather-head,
-  #pg-ota:checked ~ .cube .status-head { display: none; }
+  #pg-ota:checked ~ .cube .status-head {
+    opacity: 0; visibility: hidden;
+    transition: opacity 160ms var(--ease-out), visibility 0s linear 160ms;
+  }
 
   /* ---------- 控制面板：仿实体按键条 ---------- */
   .panel { width: 100%; max-width: 320px; display: flex; flex-direction: column; gap: 14px; }
@@ -584,7 +617,7 @@
     flex: 1; font-family: var(--font-mono); font-size: 12px; font-weight: 700; padding: 9px 6px; cursor: pointer;
     border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
     letter-spacing: .02em;
-    transition: background .12s ease, color .12s ease, border-color .12s ease, transform .06s ease;
+    transition: background .12s ease, color .12s ease, border-color .12s ease, transform .12s ease;
   }
   .btn-row button:hover, .btn-row label:hover { border-color: var(--accent); }
   .btn-row button:active, .btn-row label:active { transform: translateY(1px); }
@@ -648,8 +681,22 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .cube-led, .banner, .banner.warn { animation: none; transition: none; }
-    .face, .chat-face { animation: none !important; transition: none !important; }
+    .cube-led { animation: none; }
+    .boot { transition: opacity 200ms var(--ease-out); }
+    .boot-logo { animation: none; transform: none; opacity: 1; }
+    .banner, .banner.warn {
+      animation: none;
+      transition: opacity 200ms ease;
+    }
+    .banner.show { opacity: 1; }
+    .face, .chat-face {
+      animation: none !important;
+      transition: color 200ms ease, border-color 200ms ease,
+        text-shadow 200ms ease, opacity 200ms ease !important;
+    }
+    .ota-body { transition: opacity 160ms ease, display 0s allow-discrete; transform: none; }
+    #ota-run:checked ~ .cube [data-ota="run"],
+    #ota-fail:checked ~ .cube [data-ota="fail"] { transform: none; }
     .tile-card[data-mood="sweat"] .face::after,
     .tile-card[data-mood="sleep"] .face::after,
     .chat-page[data-chat-state="thinking"] .chat-face::after { animation: none; }
@@ -1063,6 +1110,7 @@
 
   var frameIdx = 0;
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var faceMotionStates = new WeakMap();
 
   function tickAnimation() {
     frameIdx++;
@@ -1079,6 +1127,37 @@
     });
   }
 
+  // 状态动画本身是循环 keyframes，但状态切换必须从当前帧收束，不能从 0 帧跳起。
+  // 160ms 是短反馈窗口；连续切换时取消上一段收束，从当前 computed transform 重算。
+  function retargetFaceMotion(face, update) {
+    if (reduceMotion) { update(); return; }
+    var state = faceMotionStates.get(face);
+    if (!state) {
+      state = { animation: face.style.animation, transform: face.style.transform,
+        transition: face.style.transition, timer: null, generation: 0 };
+      faceMotionStates.set(face, state);
+    }
+    if (state.timer) clearTimeout(state.timer);
+    state.generation++;
+    var generation = state.generation;
+    var current = getComputedStyle(face).transform;
+    face.style.animation = 'none';
+    face.style.transform = current;
+    update();
+    requestAnimationFrame(function () {
+      if (faceMotionStates.get(face) !== state || state.generation !== generation) return;
+      face.style.transition = 'transform 160ms var(--ease-out)';
+      face.style.transform = 'none';
+      state.timer = setTimeout(function () {
+        if (faceMotionStates.get(face) !== state || state.generation !== generation) return;
+        face.style.animation = state.animation;
+        face.style.transform = state.transform;
+        face.style.transition = state.transition;
+        faceMotionStates.delete(face);
+      }, 160);
+    });
+  }
+
   // 演示用开关：手动切 Claude 的四档表情。所有布局里的 Claude 卡片用
   // data-tool="claude" 一起打标记，切一次全部同步变（同一个工具只有一份状态）。
   // 「快满」档同时演示上下文联动：百分比换成 87% 并变红、进度条点亮到 ≥80%，
@@ -1091,25 +1170,27 @@
       b.classList.add('active');
       var mood = b.getAttribute('data-claude-mood-btn');
       claudeTiles.forEach(function (t) {
-        t.setAttribute('data-mood', mood);
-        t.classList.toggle('working', mood !== 'sleep');
-        var pct = t.querySelector('.pct');
-        if (pct) {
-          pct.textContent = mood === 'sweat' ? '87%' : '62%';
-          pct.classList.toggle('hot', mood === 'sweat');
-        }
-        var bar = t.querySelector('.led-bar');
-        if (bar) {
-          bar.classList.toggle('hot', mood === 'sweat');
-          var cells = bar.querySelectorAll('i');
-          cells.forEach(function (c, i) {
-            if (c.dataset.on === undefined) c.dataset.on = c.classList.contains('on') ? '1' : '0';
-            var on = mood === 'sweat' ? i < cells.length - 1 : c.dataset.on === '1';
-            c.classList.toggle('on', on);
-          });
-        }
-        var face = t.querySelector('.face');
-        if (face) face.textContent = faceFor(mood, frameIdx);
+        retargetFaceMotion(t.querySelector('.face'), function () {
+          t.setAttribute('data-mood', mood);
+          t.classList.toggle('working', mood !== 'sleep');
+          var pct = t.querySelector('.pct');
+          if (pct) {
+            pct.textContent = mood === 'sweat' ? '87%' : '62%';
+            pct.classList.toggle('hot', mood === 'sweat');
+          }
+          var bar = t.querySelector('.led-bar');
+          if (bar) {
+            bar.classList.toggle('hot', mood === 'sweat');
+            var cells = bar.querySelectorAll('i');
+            cells.forEach(function (c, i) {
+              if (c.dataset.on === undefined) c.dataset.on = c.classList.contains('on') ? '1' : '0';
+              var on = mood === 'sweat' ? i < cells.length - 1 : c.dataset.on === '1';
+              c.classList.toggle('on', on);
+            });
+          }
+          var face = t.querySelector('.face');
+          if (face) face.textContent = faceFor(mood, frameIdx);
+        });
       });
     });
   });
@@ -1139,11 +1220,13 @@
     b.addEventListener('click', function () {
       document.querySelectorAll('[data-chat-state-btn]').forEach(function (x) { x.classList.remove('active'); });
       b.classList.add('active');
-      chatState = b.getAttribute('data-chat-state-btn');
-      chatStateLabel.textContent = CHAT_LABELS[chatState];
-      tickChatFace(frameIdx);
-      // 顺手把预览切到对话页（勾上对应 radio），省得还要再点一次
-      document.getElementById('pg-chat').checked = true;
+      retargetFaceMotion(chatFace, function () {
+        chatState = b.getAttribute('data-chat-state-btn');
+        chatStateLabel.textContent = CHAT_LABELS[chatState];
+        tickChatFace(frameIdx);
+        // 顺手把预览切到对话页（勾上对应 radio），省得还要再点一次
+        document.getElementById('pg-chat').checked = true;
+      });
     });
   });
 

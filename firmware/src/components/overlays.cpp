@@ -8,10 +8,42 @@
 static lv_obj_t   *bannerLbl  = nullptr;
 static lv_timer_t *bannerBlink = nullptr;
 static bool        bannerWarn = false;
+static bool        bannerVisible = false;
+static bool        bannerFading = false;
 static bool        blinkDim   = false;
 
+static void bannerOpa(void *var, int32_t v) {
+  lv_obj_t *obj = (lv_obj_t *)var;
+  lv_opa_t opa = (lv_opa_t)v;
+  lv_obj_set_style_bg_opa(obj, opa, LV_PART_MAIN);
+  lv_obj_set_style_text_opa(obj, opa, LV_PART_MAIN);
+}
+
+static void bannerFade(bool show) {
+  if (!bannerLbl) return;
+  lv_anim_del(bannerLbl, bannerOpa);
+  bannerFading = true;
+  if (show) {
+    if (lv_obj_has_flag(bannerLbl, LV_OBJ_FLAG_HIDDEN)) {
+      lv_obj_set_style_bg_opa(bannerLbl, LV_OPA_TRANSP, LV_PART_MAIN);
+      lv_obj_set_style_text_opa(bannerLbl, LV_OPA_TRANSP, LV_PART_MAIN);
+    }
+    lv_obj_clear_flag(bannerLbl, LV_OBJ_FLAG_HIDDEN);
+  }
+  lv_opa_t from = lv_obj_get_style_bg_opa(bannerLbl, LV_PART_MAIN);
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, bannerLbl);
+  lv_anim_set_exec_cb(&a, bannerOpa);
+  lv_anim_set_values(&a, from, show ? LV_OPA_COVER : LV_OPA_TRANSP);
+  lv_anim_set_time(&a, 200);
+  lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+  lv_anim_set_ready_cb(&a, [](lv_anim_t *) { bannerFading = false; });
+  lv_anim_start(&a);
+}
+
 static void bannerBlinkCb(lv_timer_t *) {
-  if (!bannerLbl || !bannerWarn) return;
+  if (!bannerLbl || !bannerWarn || bannerFading) return;
   blinkDim = !blinkDim;
   lv_opa_t o = blinkDim ? (lv_opa_t)(LV_OPA_COVER * 35 / 100) : LV_OPA_COVER;
   lv_obj_set_style_bg_opa(bannerLbl, o, LV_PART_MAIN);
@@ -42,19 +74,27 @@ void overlaysCreate() {
 void overlaysUpdate(const OverlayFrame &frame) {
   if (bannerLbl) {
     if (!frame.hasAlert) {
-      lv_obj_add_flag(bannerLbl, LV_OBJ_FLAG_HIDDEN);
       bannerWarn = false;
+      if (bannerVisible) {
+        bannerVisible = false;
+        bannerFade(false);
+      }
     } else {
       bool warn = frame.warning;
+      bool wasVisible = bannerVisible;
+      bool wasWarn = bannerWarn;
+      bannerVisible = true;
       bannerWarn = warn;
       lv_obj_set_style_bg_color(bannerLbl, lv565(warn ? DANGER : GOOD), LV_PART_MAIN);
       lv_obj_set_style_text_color(bannerLbl, lv565(warn ? BANNER_WARN_FG : BANNER_OK_FG), LV_PART_MAIN);
       String alertText = textString(frame.alertText);
       lv_label_set_text(bannerLbl, alertText.c_str());
-      blinkDim = false;
-      lv_obj_set_style_bg_opa(bannerLbl, LV_OPA_COVER, LV_PART_MAIN);
-      lv_obj_set_style_text_opa(bannerLbl, LV_OPA_COVER, LV_PART_MAIN);
-      lv_obj_clear_flag(bannerLbl, LV_OBJ_FLAG_HIDDEN);
+      if (!wasVisible) bannerFade(true);
+      else if (wasWarn != warn) {
+        blinkDim = false;
+        lv_obj_set_style_bg_opa(bannerLbl, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_text_opa(bannerLbl, LV_OPA_COVER, LV_PART_MAIN);
+      }
       lv_obj_align(bannerLbl, LV_ALIGN_TOP_MID, 0, 0);
     }
   }

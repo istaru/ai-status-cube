@@ -8,6 +8,6 @@
 void weatherHeaderCreate(lv_obj_t *parent);
 void weatherHeaderUpdate(const WeatherStatusFrame &frame);
 
-// 对话页要满屏，切到那一页时整块压下去；见 pages/page_chrome.h
+// 对话页要满屏，切到那一页时整块淡出；见 pages/page_chrome.h
 void weatherHeaderSetVisible(bool visible);
 

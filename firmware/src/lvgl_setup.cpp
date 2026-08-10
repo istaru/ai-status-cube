@@ -36,7 +36,39 @@ static lv_obj_t *makePageWrap(lv_obj_t *scr) {
   lv_obj_remove_style_all(w);
   lv_obj_set_size(w, LV_PCT(100), LV_PCT(100));
   lv_obj_clear_flag(w, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_style_opa(w, LV_OPA_TRANSP, LV_PART_MAIN);
+  lv_obj_add_flag(w, LV_OBJ_FLAG_HIDDEN);
   return w;
+}
+
+static void pageFadeOpa(void *var, int32_t v) {
+  lv_obj_set_style_opa((lv_obj_t *)var, (lv_opa_t)v, LV_PART_MAIN);
+}
+
+static void pageFadeReady(lv_anim_t *a) {
+  lv_obj_t *obj = (lv_obj_t *)a->var;
+  if (lv_obj_get_style_opa(obj, LV_PART_MAIN) == LV_OPA_TRANSP)
+    lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void pageFade(lv_obj_t *obj, bool show) {
+  if (!obj) return;
+  lv_anim_del(obj, pageFadeOpa);
+  if (!show && lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return;
+  if (show && lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) {
+    lv_obj_set_style_opa(obj, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
+  }
+  lv_opa_t from = lv_obj_get_style_opa(obj, LV_PART_MAIN);
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, obj);
+  lv_anim_set_exec_cb(&a, pageFadeOpa);
+  lv_anim_set_values(&a, from, show ? LV_OPA_COVER : LV_OPA_TRANSP);
+  lv_anim_set_time(&a, 160);
+  lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+  lv_anim_set_ready_cb(&a, pageFadeReady);
+  lv_anim_start(&a);
 }
 
 lv_obj_t *waitingCreate(lv_obj_t *parent) {
@@ -83,11 +115,9 @@ void waitingUpdate(const char *reason, const char *info) {
 void showPage(PageId which) {
   if (which == curPage) return;
   for (int i = 0; i < PG_COUNT; i++) {
-    if (i == which) lv_obj_clear_flag(pageWrap[i], LV_OBJ_FLAG_HIDDEN);
-    else            lv_obj_add_flag(pageWrap[i], LV_OBJ_FLAG_HIDDEN);
+    pageFade(pageWrap[i], i == which);
   }
-  if (which == PG_WAIT) lv_obj_clear_flag(waitWrap, LV_OBJ_FLAG_HIDDEN);
-  else                    lv_obj_add_flag(waitWrap, LV_OBJ_FLAG_HIDDEN);
+  pageFade(waitWrap, which == PG_WAIT);
   // 外框（天气页眉 / 系统状态栏）跟着页面走：对话页要满屏，见 pages/page_chrome.h
   bool chrome = pageShowsChrome(which);
   weatherHeaderSetVisible(chrome);
@@ -186,22 +216,42 @@ void setStatus(const char *txt) {
   if (statusLabel) lv_label_set_text(statusLabel, txt);
 }
 
-void backlightInit() {
-#if ESP_ARDUINO_VERSION_MAJOR >= 3
-  ledcAttach(TFT_BL, 5000, 8);
-  ledcWrite(TFT_BL, 255);
-#else
-  ledcSetup(0, 5000, 8);
-  ledcAttachPin(TFT_BL, 0);
-  ledcWrite(0, 255);
-#endif
-}
+static int32_t currentBacklightPct = 100;
 
-void backlightSet(int pct) {
-  pct = constrain(pct, 5, 100);
+static void backlightWrite(int pct) {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   ledcWrite(TFT_BL, pct * 255 / 100);
 #else
   ledcWrite(0, pct * 255 / 100);
 #endif
+}
+
+static void backlightAnim(void *, int32_t v) {
+  currentBacklightPct = v;
+  backlightWrite(v);
+}
+
+void backlightInit() {
+  currentBacklightPct = 100;
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcAttach(TFT_BL, 5000, 8);
+#else
+  ledcSetup(0, 5000, 8);
+  ledcAttachPin(TFT_BL, 0);
+#endif
+  backlightWrite(currentBacklightPct);
+}
+
+void backlightSet(int pct) {
+  pct = constrain(pct, 5, 100);
+  lv_anim_del(&currentBacklightPct, backlightAnim);
+  if (currentBacklightPct == pct) return;
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, &currentBacklightPct);
+  lv_anim_set_exec_cb(&a, backlightAnim);
+  lv_anim_set_values(&a, currentBacklightPct, pct);
+  lv_anim_set_time(&a, 350);
+  lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+  lv_anim_start(&a);
 }

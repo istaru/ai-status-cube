@@ -11,6 +11,37 @@ lv_obj_t *upload = nullptr;
 lv_obj_t *download = nullptr;
 bool allowed = true;
 
+static void statusOpa(void *var, int32_t v) {
+  lv_obj_set_style_opa((lv_obj_t *)var, (lv_opa_t)v, LV_PART_MAIN);
+}
+
+static void statusFadeReady(lv_anim_t *a) {
+  lv_obj_t *obj = (lv_obj_t *)a->var;
+  if (lv_obj_get_style_opa(obj, LV_PART_MAIN) == LV_OPA_TRANSP)
+    lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void statusFade(bool show) {
+  if (!root) return;
+  lv_anim_del(root, statusOpa);
+  if (!show && lv_obj_has_flag(root, LV_OBJ_FLAG_HIDDEN)) return;
+  if (show && lv_obj_has_flag(root, LV_OBJ_FLAG_HIDDEN)) {
+    lv_obj_set_style_opa(root, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_clear_flag(root, LV_OBJ_FLAG_HIDDEN);
+  }
+  lv_opa_t from = lv_obj_get_style_opa(root, LV_PART_MAIN);
+  if (show && from == LV_OPA_COVER) return;
+  lv_anim_t a;
+  lv_anim_init(&a);
+  lv_anim_set_var(&a, root);
+  lv_anim_set_exec_cb(&a, statusOpa);
+  lv_anim_set_values(&a, from, show ? LV_OPA_COVER : LV_OPA_TRANSP);
+  lv_anim_set_time(&a, 160);
+  lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+  lv_anim_set_ready_cb(&a, statusFadeReady);
+  lv_anim_start(&a);
+}
+
 // 尺寸按 montserrat_10 实测算：行高 11，一个空格 3px，最长文案 "1023K/s" 约 40px。
 // 两格本身按内容自适应宽（下面 speedRow 用 LV_SIZE_CONTENT），kSpeedW 只用来
 // 给 root 算一个够宽的上限——root 不能用 LV_SIZE_CONTENT，见 statusHeaderCreate。
@@ -88,6 +119,7 @@ void statusHeaderCreate(lv_obj_t *parent) {
   lv_obj_set_flex_align(root, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_column(root, kColGap, LV_PART_MAIN);
   lv_obj_align(root, LV_ALIGN_TOP_RIGHT, -6, 6);
+  lv_obj_set_style_opa(root, LV_OPA_TRANSP, LV_PART_MAIN);
   lv_obj_add_flag(root, LV_OBJ_FLAG_HIDDEN);
 
   // 下载在左、上传在右——先创建的排在左边（2026-07-21 按真机观感调过来）。
@@ -100,7 +132,7 @@ void statusHeaderUpdate(const SystemStatusFrame &frame) {
   if (!root) return;
   // allowed 必须在这里也判一次：数据每秒来一帧，只在切页时隐藏会被下一帧顶出来
   if (!allowed || !frame.available) {
-    lv_obj_add_flag(root, LV_OBJ_FLAG_HIDDEN);
+    statusFade(false);
     return;
   }
   char text[16];
@@ -108,11 +140,11 @@ void statusHeaderUpdate(const SystemStatusFrame &frame) {
   lv_label_set_text(upload, text);
   formatSpeed(frame.downloadKbps, text, sizeof(text));
   lv_label_set_text(download, text);
-  lv_obj_clear_flag(root, LV_OBJ_FLAG_HIDDEN);
+  statusFade(true);
 }
 
 
 void statusHeaderSetVisible(bool visible) {
   allowed = visible;
-  if (root && !visible) lv_obj_add_flag(root, LV_OBJ_FLAG_HIDDEN);
+  if (root && !visible) statusFade(false);
 }

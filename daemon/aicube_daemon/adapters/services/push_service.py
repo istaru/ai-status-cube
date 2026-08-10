@@ -46,16 +46,23 @@ class TcpPushServer(StatePublisher):
         data = self._encode(frame)
         dead = []
         with self._lock:
-            for c in self._clients:
-                try:
-                    c.sendall(data)
-                except OSError:
-                    dead.append(c)
+            # 只在复制客户端列表时持锁；网络发送不能阻塞连接管理。
+            clients = list(self._clients)
+        for c in clients:
+            try:
+                c.sendall(data)
+            except OSError:
+                dead.append(c)
+        if not dead:
+            return
+        with self._lock:
             for c in dead:
-                self._clients.remove(c)
-                try:
-                    peer = c.getpeername()
-                    print(f"[push] 摆件已断开: {peer[0]}:{peer[1]}")
-                except OSError:
-                    print("[push] 摆件已断开")
-                c.close()
+                if c in self._clients:
+                    self._clients.remove(c)
+        for c in dead:
+            try:
+                peer = c.getpeername()
+                print(f"[push] 摆件已断开: {peer[0]}:{peer[1]}")
+            except OSError:
+                print("[push] 摆件已断开")
+            c.close()

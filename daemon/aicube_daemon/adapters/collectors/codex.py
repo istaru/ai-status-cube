@@ -94,10 +94,11 @@ class CodexCollector(Collector):
             for sid in list(self.state.sessions):
                 if sid not in seen:
                     del self.state.sessions[sid]
-        return self.state.aggregate(
+        return self.aggregate(
             now,
             working_window=config.WORKING_WINDOW,
             expire=config.CODEX_SESSION_FRESH,
             process_alive=self._probe.is_alive("codex"),
             sweat_pct=config.CTX_SWEAT_PCT,
+            sweat_clear_pct=config.CTX_SWEAT_CLEAR_PCT,
         )

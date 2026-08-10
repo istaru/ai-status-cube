@@ -4,6 +4,7 @@
 # 注入（依赖倒置），采集器因此不直接依赖具体的进程列表实现。
 # ProcessProbe 端口统一收在 use_cases/interfaces.py，与其余端口同处。
 
+import threading
 from abc import ABC, abstractmethod
 
 from ...entities.collector_state import CollectorState
@@ -17,10 +18,18 @@ class Collector(ABC):
     def __init__(self, probe: ProcessProbe):
         self.state = CollectorState(tool=self.tool)
         self._probe = probe
+        self._state_lock = threading.Lock()
 
     def mark_error(self, now: float, hold: float):
         """报错事件打点：机器人在接下来 hold 秒内显示皱眉表情（A8）"""
-        self.state.error_until = now + hold
+        # 多次或乱序事件只允许延长保持时间，不能提前截断皱眉动画。
+        with self._state_lock:
+            self.state.error_until = max(self.state.error_until, now + hold)
+
+    def aggregate(self, *args, **kwargs) -> ToolStatus:
+        """在轮询线程与 HTTP 报错线程之间保护共享表情状态。"""
+        with self._state_lock:
+            return self.state.aggregate(*args, **kwargs)
 
     @abstractmethod
     def poll(self, now: float) -> ToolStatus:

@@ -427,9 +427,9 @@ def run():
 |---|---|---|
 | `sessions` | `dict` | session_id → SessionInfo |
 | `error_until` | `float` | 报错皱眉保持截止时刻 |
-| `aggregate(now, working_window, expire, process_alive, sweat_pct)` | 方法 | 清理过期 → 推导状态 → 推导表情；时间与四个阈值全部由外层注入 |
+| `aggregate(now, working_window, expire, process_alive, sweat_pct, sweat_clear_pct)` | 方法 | 清理过期 → 推导状态 → 推导表情；时间与五个阈值全部由外层注入 |
 
-表情优先级（`_derive_mood`）：报错皱眉 > 上下文 ≥ `sweat_pct` 冒汗 > 工作 > 睡眠。
+表情优先级（`_derive_mood`）：报错皱眉 > 上下文 ≥ `sweat_pct` 冒汗 > 工作 > 睡眠。冒汗进入后使用独立的 `sweat_clear_pct` 清除阈值，只有上下文降到该值或以下才恢复，避免状态帧波动让渲染端反复重启冒汗动画。
 
 ### 6.2 状态帧字段（TCP :8462 每秒一行）
 

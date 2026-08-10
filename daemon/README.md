@@ -102,8 +102,9 @@ tests/
   web/cube_preview.html，效果看真机固件）
 - 多会话取「最近活跃会话」；任一会话工作中即为工作中（格子高亮）
 - 机器人表情四档（A8），daemon 推导后随状态推送（`mood` 字段），摆件只渲染：
-  报错皱眉（红）> 上下文 ≥80% 冒汗 > 工作轮播 > 空闲闭眼
-  （阈值：`config.CTX_SWEAT_PCT` / `config.ERROR_FACE_HOLD`）
+  报错皱眉（红）> 上下文 ≥80% 冒汗 > 工作轮播 > 空闲闭眼；冒汗进入阈值为
+  `config.CTX_SWEAT_PCT`，回落到 `config.CTX_SWEAT_CLEAR_PCT` 或以下才解除，
+  避免动画在阈值附近反复重播（报错保持时长为 `config.ERROR_FACE_HOLD`）。
 - 至少一个 AI 工具正在运行（工作或空闲）→ 总览页
 - 对话进行中 → 字幕页凌驾于以上所有页面（A6，静默 `config.CHAT_PAGE_HOLD`
   秒后退回）；每帧附带 `brightness` 背光百分比（A7，`config.NIGHT_START/END`，

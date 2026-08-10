@@ -20,6 +20,7 @@
     --good: #33e07a;
     --amber: #ffb454;
     --danger: #ff4d5e;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --font-sans: "Segoe UI", ui-sans-serif, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
     --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Consolas, "SFMono-Regular", Menlo, monospace;
   }
@@ -179,9 +180,11 @@
   .submit:disabled { opacity: .45; cursor: default; transform: none; filter: none; }
 
   /* ---- 提交后的状态屏：复用迷你像素屏质感 ---- */
-  .status { display: none; }
-  .status.show { display: flex; }
   .status {
+    display: none;
+    opacity: 0;
+    transform: scale(.97);
+    transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out), display 0s allow-discrete;
     border-radius: 10px; flex-direction: column; align-items: center; gap: 8px;
     background:
       radial-gradient(circle, rgba(255,255,255,.055) 1px, transparent 1.3px) 0 0 / 4px 4px,
@@ -189,6 +192,10 @@
     box-shadow: 0 0 0 1px #000, inset 0 0 20px rgba(0,0,0,.65);
     font-family: var(--font-mono); color: #cfd8e6;
     padding: 18px 16px; text-align: center;
+  }
+  .status.show { display: flex; opacity: 1; transform: scale(1); }
+  @starting-style {
+    .status.show { opacity: 0; transform: scale(.97); }
   }
   .st-face { font-size: 20px; font-weight: 700; color: var(--good); text-shadow: 0 0 8px var(--good); }
   .st-face.err { color: var(--danger); text-shadow: 0 0 8px var(--danger); }
@@ -200,6 +207,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .ms-state .blink { animation: none; }
+    .status { transition: opacity 200ms ease, display 0s allow-discrete; transform: none; }
+    .status.show { transform: none; }
   }
 </style>
 </head>

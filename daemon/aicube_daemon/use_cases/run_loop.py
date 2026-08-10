@@ -37,6 +37,8 @@ class RunDaemonLoop:
         return frame
 
     def run(self):
+        next_tick = self._clock.now()
         while True:
             self.tick_once()
-            self._clock.sleep(self._interval)
+            next_tick += self._interval
+            self._clock.sleep(max(0.0, next_tick - self._clock.now()))

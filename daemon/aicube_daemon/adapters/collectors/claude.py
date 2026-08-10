@@ -83,9 +83,10 @@ class ClaudeCollector(Collector):
             for session_id in list(self.state.sessions):
                 if session_id not in seen:
                     del self.state.sessions[session_id]
-        return self.state.aggregate(
+        return self.aggregate(
             now,
             working_window=config.WORKING_WINDOW,
             expire=config.CLAUDE_SESSION_FRESH,
             process_alive=self._probe.is_alive("claude"),
-            sweat_pct=config.CTX_SWEAT_PCT)
+            sweat_pct=config.CTX_SWEAT_PCT,
+            sweat_clear_pct=config.CTX_SWEAT_CLEAR_PCT)

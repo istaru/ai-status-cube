@@ -2,6 +2,92 @@
 
 一个外观仿拼多多「WiFi 天气时钟」（4.5×3.5×3.9cm 小方块 + 2.0 寸彩屏）的桌面摆件，实时显示本机 AI 编码工具（Claude Code / Codex / Grok / Gemini）的会话状态。
 
+## 三方职责划分（最高约定，先看这条）
+
+- **`firmware/`（真机固件）＝ 唯一看效果的地方。** 任何「这样改好不好看 /
+  动画对不对 / 验收通过没有」都以真机跑出来的画面为准，不存在第二个效果口径。
+- **`daemon/`（电脑端采集器）＝ 只负责数据源的收集与发送。** 采集各 AI 工具状态、
+  天气、系统信息，组装状态帧推给摆件。**不做任何渲染，不承担预览职责**
+  （原终端模拟器 `sim_cube.py` 已删除）。改 daemon 只该改数据，不该改「长什么样」。
+- **`web/cube_preview.html`（浏览器预览页）＝ 页面的排版与交互的事实来源。**
+  布局、字段位置、配色、动画节拍、页面切换交互都先在这里定稿，固件照着实现。
+  它是设计稿，不是效果验收口径——**验收看固件**。
+
+数据流：`daemon` 出数据 → `web/cube_preview.html` 定排版 → `firmware` 出效果。
+
+## 运行环境约定
+
+- **验证工作只在 macOS 上进行**：编译构建、烧录真机、运行测试等一切「验证」
+  动作都放到 macOS 环境做。
+- **Windows 环境不做验证**：只负责写代码、改文档，不要在本机跑构建、测试或
+  真机烧录。
+
+## UI 预览同步（重要，每次都要做）
+
+只要改动涉及摆件 UI 的排版、配色、文案、交互，**必须先改
+`web/cube_preview.html`**，再让真机固件（`firmware/src/pages/` 下各页面模块）
+跟着它同步，以 `web/cube_preview.html` 为像素级基准。反过来也一样：
+先在固件上试出来的效果，定稿后要回写进预览页，两边不能有分叉。
+
+涉及的具体对应关系：
+- 页面布局/字段/配色改了 → `cube_preview.html` 里对应页面的 HTML/CSS 也要改
+- 屏幕尺寸、分辨率相关的改动 → `cube_preview.html` 的 `.cube` / `.screen` 尺寸
+  也要同步换算（当前基准：2.0 寸 ST7789，320×240，见 `docs/adr/0004-语音优先-esp32s3.md`）
+- 固件 `firmware/src/pages/page_*.cpp` 的渲染逻辑也应同步更新，与预览保持视觉一致
+- 配网网页（E1）的唯一事实来源是 `web/portal_preview.html`（浏览器直接预览），
+  编译时由 `firmware/tools/gen_portal_page.py` 自动生成 `firmware/src/portal_page.h`
+  （已 gitignore），**不要手改生成文件**；改配网页只改 `web/` 那份即可
+
+## Git 约定
+
+- 本仓库远程为 `origin`（https://github.com/istaru/ai-status-cube.git）。回答
+  仓库配置相关问题前必须先用 `git remote -v` 等命令实际确认，不要凭印象断言
+  （曾错误声称"没有配置远程"）。
+- 本机没有安装 `gh` CLI，GitHub 操作用 git 命令完成。
+
+## Agent skills
+
+### 议题跟踪器
+
+本仓库的议题与规格以本地 Markdown 存放在 `.scratch/` 下。见 `docs/agents/议题跟踪器.md`。
+
+### 分流标签
+
+五个规范分流角色使用默认同名标签。见 `docs/agents/分流标签.md`。
+
+### 领域文档
+
+单上下文布局：根目录 `CONTEXT.md`（本文件）+ `docs/adr/`。见 `docs/agents/领域文档.md`。
+
+## 工程教训（踩坑记录，避免重犯）
+
+### PowerShell
+
+- 批量生成对象时先收集到 `$results`，再执行 `$results | Format-Table`。
+
+### Colab 依赖重启
+
+- 修改或降级 Python 依赖后，必须重启 Colab 运行时，再按顺序执行初始化单元格；仅重新执行 `pip install` 不能替换当前内核中已经加载的模块。
+
+### 本地工具路径
+
+- 调用项目虚拟环境中的工具前，先确认对应可执行文件实际存在；不存在时使用 `command -v` 或项目配置定位真实路径，不得沿用上一次会话中的路径假设。
+- 项目虚拟环境中的 pyserial 为 3.5，创建串口监听器时不要使用 `do_not_open` 参数；应先用 `Serial(port=None, ...)` 创建未打开对象，再设置端口并调用 `open()`。
+- 调试 Codex 插件 hook 时，必须同时核对 hook 脚本实际返回码、插件缓存中的 `hooks.json` 哈希与 `config.toml` 的 `trusted_hash`；Codex hook 的解释器和脚本必须写在同一个 `command` 字符串中，不要依赖单独的 `args` 字段；脚本单独返回 `0` 不代表 Codex 已成功执行该 hook。
+- Codex 不会展开插件 `hooks.json` 里的 `${CLAUDE_PLUGIN_ROOT}` 变量（会原样传给解释器导致 MODULE_NOT_FOUND、退出码 1），插件 hook 的 `command` 必须写绝对路径；修改 `hooks.json` 后要重算 SHA256 并同步更新 `config.toml` 的 `trusted_hash`，且需在无 Codex 实例运行时改（运行中的 Codex 退出时会用内存中的旧状态重写 `config.toml`）。
+
+### Shell 文本搜索
+
+- 搜索 Markdown 或代码中的反引号、美元符号等 Shell 特殊字符时，搜索式必须使用单引号或作为独立参数安全传入，禁止放进会触发命令替换的双引号命令字符串。
+
+### 文档清理
+
+- 清理文档时，包含外部项目下载、刷机、环境安装或后续删除计划的历史记录，即使没有代码引用，也必须保留，不能仅凭"无运行时引用"判定为无用。
+
+### microWakeWord 流式输入
+
+- microWakeWord 模型输入形状 `[1, stride, 40]` 的 `stride` 表示连续特征帧的分组步幅：逐帧填满后才执行一次推理，不得把它实现成每帧移动一次的重叠滑动窗口；修改推理代码时必须对照 ESPHome 官方 `StreamingModel::perform_streaming_inference` 并运行步幅回归测试。
+
 ## 命名（2026-07-19 定）
 
 - **产品名：YOY（佑伊）**。所有用户可见处统一用它：屏幕 logo、开机动画、
@@ -54,7 +140,7 @@ _避免_：消息、事件（帧是全量快照，不是增量事件，摆件断
 3 个 2×2 田字格（第 4 格用暗色点阵纹理占位，明确表示「这里没有工具」）、
 4 个满格。格子越大，机器人、字号、上下文条的规格跟着放大（不是简单缩放）；
 工作中的格子高亮（发光边框）。未安装或未启动的工具不占格；一个都没运行时
-跳过总览页，直接进入屏保页。效果基准见 docs/sim_cube_preview.html。
+跳过总览页，直接进入屏保页。效果基准见 web/cube_preview.html。
 
 **天气状态栏（Weather Status Header）**：
 除对话页外，各页面左上角共用的全局浮层：按「地区 天气 当前温度(最低温度~最高温度)」显示定位天气。即将与右上角系统状态栏相撞时，只隐藏天气描述及它两侧的空格；没有完整天气数据或采集器失联时整块隐藏。

@@ -1,7 +1,7 @@
 #include "face.h"
 #include "colors.h"
 
-// YOY 字母脸（A8）：帧内容、字体、动效都对齐 docs/sim_cube_preview.html——
+// YOY 字母脸（A8）：帧内容、字体、动效都对齐 web/cube_preview.html——
 // 字体用同款 Press Start 2P（src/fonts/lv_font_press_start_*.c），字母帧与
 // 预览页 MOOD_FRAMES / CHAT_FRAMES 一一对应；
 // 预览页的 CSS 动画在这里逐条翻译成 lv_anim：

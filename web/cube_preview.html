@@ -532,7 +532,7 @@
 
   /* ---- 配网页（E1）：真机复用 PG_WAIT 等待页骨架（YOY 纯白像素字标 +
      中文提示 + 等宽信息行），连不上 WiFi 3 次或长按按钮触发，此时摆件
-     开着热点 YOY-SETUP，手机连上后弹出 docs/配网页面预览.html ---- */
+     开着热点 YOY-SETUP，手机连上后弹出 web/portal_preview.html ---- */
   .provision-page { align-items: center; justify-content: center; gap: 12px; text-align: center; }
   /* 等待页/配网页字标：与开机页同一枚——像素字、静态、纯白、无光晕 */
   .pv-logo {
@@ -849,7 +849,7 @@
       </div>
 
       <!-- 配网页（E1）：真机复用 PG_WAIT 等待页，WiFi 连不上 3 次或长按按钮进入；
-           手机连热点 YOY-SETUP 后弹出的网页见 docs/配网页面预览.html -->
+           手机连热点 YOY-SETUP 后弹出的网页见 web/portal_preview.html -->
       <div class="page provision-page" data-page="provision">
         <div class="pv-logo">YOY</div>
         <div class="pv-why">配网模式 · 手机连热点</div>
@@ -1005,7 +1005,7 @@
     被它吃掉，正常开机流程因此见不到等待页；元旦 / 1024 / 圣诞当天
     字标连辉光一起换成节日色。配网页（E1）：WiFi 连不上 3 次或
     长按按钮进入，摆件开热点 <code>YOY-SETUP</code>，手机连上后自动弹出
-    配网网页（见 <code>docs/配网页面预览.html</code>）。渲染模式「固件模拟」：
+    配网网页（见 <code>web/portal_preview.html</code>）。渲染模式「固件模拟」：
     按真机 LVGL 的实际能力重渲同一页面——字库换 Montserrat / Noto Sans SC、
     表情字号贴 <code>face.cpp</code> 的 8/12/16/20px 四档、去掉 LVGL 画不了的
     文字辉光、汗珠变纯色圆点、z 与问号换成 montserrat_10 普通字符、整屏过

@@ -31,7 +31,7 @@
   HTTP 打点入口。
 - **不做**：语音链路本身（B1-B5，计划内，见 `docs/产品/开发计划-语音.md`）——字幕页
   只提供渲染端，语音接上即用；对话逻辑与大模型调用不在摆件上。
-- 动画参数逐条对应 `docs/sim_cube_preview.html` 的 `@keyframes`，两边不允许分叉。
+- 动画参数逐条对应 `web/cube_preview.html` 的 `@keyframes`，两边不允许分叉。
 
 ### 1.4 一条关键设计
 
@@ -222,4 +222,4 @@ struct ChatFrame {
 6. 只发 `{"state": "thinking"}` 不带 text → 表情切思考态（摇头 + 转问号），字幕不变。
 7. 停止打点 10 秒 → 自动退回总览页或屏保页。
 8. 对话页与总览页的页脚样式一致（同一实现）。
-9. 真机动画与 `docs/sim_cube_preview.html` 对照观感一致——**效果以真机为准**。
+9. 真机动画与 `web/cube_preview.html` 对照观感一致——**效果以真机为准**。

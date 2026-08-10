@@ -156,7 +156,7 @@ flowchart TD
 | 模块 | 文件 | 职责 |
 |---|---|---|
 | 配网 | `firmware/src/network/wifi_provisioning.h/.cpp` | AP + DNS 劫持 + 门户 + NVS 读写；`provisioningRun()` 不返回 |
-| 门户页 | `docs/配网页面预览.html` → `firmware/src/portal_page.h` | **唯一事实来源是 docs 那份**；编译期由 `tools/gen_portal_page.py` 生成，生成文件已 gitignore，不要手改 |
+| 门户页 | `web/portal_preview.html` → `firmware/src/portal_page.h` | **唯一事实来源是 docs 那份**；编译期由 `tools/gen_portal_page.py` 生成，生成文件已 gitignore，不要手改 |
 | OTA 客户端 | `firmware/src/ota.h/.cpp` | `otaBoot` / `otaTick` / `otaOffer` 三个钩子 |
 | 待升级描述 | `firmware/src/ota_offer.h` | 值类型，不依赖 `Arduino.h`，故可进主机端测试 |
 | 升级页 | `firmware/src/pages/page_ota.h/.cpp` | 进度条 + 「别拔电」+ 失败态，全屏接管（页眉页脚一并让位） |
@@ -267,7 +267,7 @@ POST :8465/device
 | 编译即刷机 | 与「刷机由用户自己做」的约定冲突 | 发布是显式动作，采集器只看 `dist/` 不看 `.pio` |
 | 升级页被开机幕布盖住 | 幕布在 `lv_layer_top()` | offer 暂存，幕布撤掉后再发起 |
 | 下载中途采集器掉线 | 几十秒内掉线是常事 | 页面仲裁里**升级页压过等待页**（含失联页） |
-| 手改生成的门户页 | `portal_page.h` 是编译产物且已 gitignore，改了会被覆盖 | 只改 `docs/配网页面预览.html` |
+| 手改生成的门户页 | `portal_page.h` 是编译产物且已 gitignore，改了会被覆盖 | 只改 `web/portal_preview.html` |
 | 改 NVS 命名空间 | 会丢用户已配的 WiFi | 内部代号 `aicube` 不随品牌名变；OTA 另用 `aicube-ota` |
 | **签名验签未做** | 当前 SHA256 只承担完整性校验与版本判定，**不防篡改** | 明确推迟且论证过不是单向门：协议是 JSON，随时可加 `sig` 字段，公钥可跟固件下发。当前威胁模型是局域网自用 |
 | 第一次仍必须插线 | 设备上跑的固件不含 OTA 客户端，鸡生蛋 | 接受 |

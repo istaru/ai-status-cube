@@ -7,7 +7,7 @@
 // 开机动画（A11）：纯黑底 + 一枚纯白 YOY 字标，无辉光、无方框。字形取工作态字母脸
 // 同款像素字（Press Start 2P）但静态不轮播；press_start_40 下 "YOY" 宽 120px
 // （屏宽 37.5%）、高 40px，正中居中。
-// 时间轴（总长不固定，见 docs/sim_cube_preview.html 的 .boot）：
+// 时间轴（总长不固定，见 web/cube_preview.html 的 .boot）：
 //   0→400ms    整层淡入
 //   0→1700ms   logo 缩放 .6→1，ease_out（主戏，慢到看得清）
 //   1700ms→    定格不动，等 until() 点头（即等采集器首帧）

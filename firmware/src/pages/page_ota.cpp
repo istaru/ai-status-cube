@@ -7,7 +7,7 @@
 
 // 骨架与等待页/配网页共用同一套（YOY 像素字标 + 中文提示行），只把信息行换成
 // 进度条——三者都是「摆件正在做一件你得等它的事」，视觉语言保持一致。
-// 排版基准：docs/sim_cube_preview.html 的 .ota-page。
+// 排版基准：web/cube_preview.html 的 .ota-page。
 
 namespace {
 lv_obj_t *otaPage = nullptr;

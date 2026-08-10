@@ -23,8 +23,8 @@
 
 ## 网页
 
-配网页视觉基准：`docs/配网页面预览.html`（2026-07-19 用户已确认），与
-`docs/sim_cube_preview.html` 同一套配色/质感。固件通过构建期脚本把该 HTML
+配网页视觉基准：`web/portal_preview.html`（2026-07-19 用户已确认），与
+`web/cube_preview.html` 同一套配色/质感。固件通过构建期脚本把该 HTML
 生成为 `src/portal_page.h`（单一事实来源是 docs 文件，避免两处手工同步）。
 
 接口：`GET /` 配网页；`GET /scan` 扫描 JSON `[{ssid,rssi,secure}]`（按信号

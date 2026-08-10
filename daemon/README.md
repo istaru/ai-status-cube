@@ -4,8 +4,18 @@
 通过局域网推送给桌面摆件。macOS / Windows / Linux 通用，**仅依赖 Python 3.9+ 标准库**。
 
 > **职责边界**：daemon **只负责数据源的收集与发送**，不做渲染、不看效果。
-> 页面排版与交互的事实来源是 `docs/sim_cube_preview.html`，效果验收只在真机固件
-> （`firmware/`）上看。详见根目录 `CLAUDE.md`。
+> 页面排版与交互的事实来源是 `web/cube_preview.html`，效果验收只在真机固件
+> （`firmware/`）上看。详见根目录 `CONTEXT.md`。
+
+## 目录结构
+
+| 目录 | 作用 |
+|------|------|
+| `aicube_daemon/` | Python 包主体，按 Clean Architecture 分四层（entities / use_cases / adapters / frameworks），详见下文「代码组织」 |
+| `tests/` | 测试：`unit/` 只测内层纯逻辑，`integration/` 测 adapters 层；跑法见下文「测试」 |
+| `wake_word/` | 「你好佑伊」唤醒模型资产（`nihaoyouyi.json` 元数据 + `stream_state_internal_quant.tflite`）；固件构建时由 `firmware/tools/fetch_wake_model.py` 校验 SHA256 并嵌入 |
+| `dist/` | OTA 已发布固件，`publish` 命令生成（gitignore，不入库） |
+| `var/` | 运行时产物，如摆件 `/audio` 上传的 WAV 落在 `var/audio/`（gitignore，不入库） |
 
 ## 运行
 
@@ -89,7 +99,7 @@ tests/
 
 - 总览页按运行中的工具数切田字格（1 整屏 / 2 对切 / 3 田字格留空格 / 4 满格），
   每格：品牌色机器人 + 模型名 + 上下文% + 多会话角标（排版基准看
-  docs/sim_cube_preview.html，效果看真机固件）
+  web/cube_preview.html，效果看真机固件）
 - 多会话取「最近活跃会话」；任一会话工作中即为工作中（格子高亮）
 - 机器人表情四档（A8），daemon 推导后随状态推送（`mood` 字段），摆件只渲染：
   报错皱眉（红）> 上下文 ≥80% 冒汗 > 工作轮播 > 空闲闭眼

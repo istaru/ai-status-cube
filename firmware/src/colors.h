@@ -12,7 +12,7 @@ static inline lv_color_t lv565(uint16_t v) { lv_color_t c; c.full = v; return c;
 // 来源——Claude: Anthropic 陶土橙 #D97757；Codex: OpenAI/ChatGPT 经典青绿
 // #10A37F；Gemini: Gemini CLI 自己的主题是渐变，取蓝色锚点 #4285F4；
 // Grok: 无官方 CLI 配色（collectors/grok.py 未实现），改成接近纯白呼应
-// X/xAI 的黑白极简品牌，同 NAME_ON。与 docs/sim_cube_preview.html 的
+// X/xAI 的黑白极简品牌，同 NAME_ON。与 web/cube_preview.html 的
 // --claude/--codex/--gemini/--grok 一一对应。
 static const uint16_t CLA = C565(0xff, 0x84, 0x5c);
 static const uint16_t COD = C565(0x2f, 0xe3, 0xb7);

@@ -223,7 +223,7 @@
   中文页面（票06-10）真实显示中文，不再降级英文。
   像素字库（A8 表情）：Press Start 2P（OFL 可商用）同样经 lv_font_conv 生成，
   只含 YOY 字母脸用到的 9 个字形（0OYoxy~·•），五档字号 8/12/16/20/40px，
-  与预览页 docs/sim_cube_preview.html 的 --font-pixel 同源同款。
+  与预览页 web/cube_preview.html 的 --font-pixel 同源同款。
   其中 40 档专供开机页/等待页/配网页的大字标：像素字每字符宽 = 字号，
   40 档下 "YOY" 正好 120px 宽 × 40px 高。之所以单独出一档而不是对 20 档做
   2 倍 transform_zoom，是因为 LVGL 变换文字时会抗锯齿，像素字边缘会发虚。*/
@@ -337,7 +337,7 @@
 
 #define LV_USE_THEME_DEFAULT 1
 #if LV_USE_THEME_DEFAULT
-    /*屏幕本身固定深色主题（见 sim_cube_preview.html 注释：真实 LED 点阵屏
+    /*屏幕本身固定深色主题（见 cube_preview.html 注释：真实 LED 点阵屏
       不随浏览器主题变化），这里跟着定死成深色*/
     #define LV_THEME_DEFAULT_DARK 1
     #define LV_THEME_DEFAULT_GROW 1

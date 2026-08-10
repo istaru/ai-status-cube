@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "network/network.h"
+#include "speaker_test_data.h"
 #include "voice_prompt_data.h"
 
 namespace {
@@ -168,6 +169,11 @@ void VoiceAudioCapture::taskLoop() {
       busy_ = true;
       handleWake(true);
       busy_ = false;
+    } else if (speakerTestRequested_ && !busy_) {
+      speakerTestRequested_ = false;
+      busy_ = true;
+      playSpeakerTest();
+      busy_ = false;
     } else if (requested_ && !busy_) {
       requested_ = false;
       busy_ = true;
@@ -178,6 +184,38 @@ void VoiceAudioCapture::taskLoop() {
     }
     if (!busy_) vTaskDelay(pdMS_TO_TICKS(2));
   }
+}
+
+bool VoiceAudioCapture::requestSpeakerTest(const char *commandId) {
+  if (!commandId || !commandId[0]) {
+    Serial.println("[speaker-test] 指令 ID 为空，拒绝播放");
+    return false;
+  }
+  if (!strcmp(commandId, lastSpeakerTestId_) || !strcmp(commandId, speakerTestId_)) return false;
+  snprintf(speakerTestId_, sizeof(speakerTestId_), "%s", commandId);
+  snprintf(lastSpeakerTestId_, sizeof(lastSpeakerTestId_), "%s", commandId);
+  speakerTestStopRequested_ = false;
+  speakerTestRequested_ = true;
+  Serial.printf("[speaker-test] 已收到播放指令：%s\n", speakerTestId_);
+  return true;
+}
+
+void VoiceAudioCapture::stopSpeakerTest() {
+  if (!speakerTestPlaying_ && !speakerTestRequested_) {
+    Serial.println("[speaker-test] 当前没有正在播放的测试音");
+    return;
+  }
+  speakerTestRequested_ = false;
+  speakerTestStopRequested_ = true;
+  Serial.println("[speaker-test] 已请求停止播放");
+}
+
+bool VoiceAudioCapture::takeSpeakerTestFinished(bool &stopped) {
+  if (!speakerTestFinished_) return false;
+  stopped = speakerTestStopped_;
+  speakerTestFinished_ = false;
+  speakerTestStopped_ = false;
+  return true;
 }
 
 void VoiceAudioCapture::listenForWake() {
@@ -252,6 +290,47 @@ void VoiceAudioCapture::playWakePrompt() {
   Serial.printf("[voice] 已播放提示：你好，有什么可以帮你；PCM=%u bytes，单声道帧=%u\n",
                 static_cast<unsigned>(yoy_wake_prompt_pcm_len),
                 static_cast<unsigned>(totalSamples));
+}
+
+void VoiceAudioCapture::playSpeakerTest() {
+  if (!speakerInstalled_) {
+    Serial.println("[speaker-test] 功放未初始化，跳过播放");
+    speakerTestStopped_ = true;
+    speakerTestFinished_ = true;
+    return;
+  }
+
+  constexpr size_t kStereoSamples = kReadFrames * 2;
+  int16_t stereo[kStereoSamples];
+  const size_t totalSamples = yoy_speaker_test_pcm_len / sizeof(int16_t);
+  size_t offset = 0;
+  speakerTestPlaying_ = true;
+  speakerTestStopRequested_ = false;
+  bool playbackFailed = false;
+  Serial.printf("[speaker-test] 开始播放：%s，PCM=%u bytes，约 %.1f 秒\n", speakerTestId_, static_cast<unsigned>(yoy_speaker_test_pcm_len), static_cast<double>(totalSamples) / kSampleRate);
+  while (offset < totalSamples && !speakerTestStopRequested_) {
+    const size_t count = min(kReadFrames, totalSamples - offset);
+    for (size_t i = 0; i < count; ++i) {
+      const int16_t sample = yoy_speaker_test_pcm[offset + i];
+      stereo[i * 2] = sample;
+      stereo[i * 2 + 1] = sample;
+    }
+    size_t written = 0;
+    const esp_err_t error = i2s_write(kSpeakerPort, stereo, count * sizeof(int16_t) * 2, &written, portMAX_DELAY);
+    if (error != ESP_OK) {
+      Serial.printf("[speaker-test] 播放失败：%s\n", esp_err_to_name(error));
+      playbackFailed = true;
+      break;
+    }
+    offset += count;
+  }
+  i2s_zero_dma_buffer(kSpeakerPort);
+  speakerTestPlaying_ = false;
+  const bool stopped = speakerTestStopRequested_ || playbackFailed;
+  speakerTestStopRequested_ = false;
+  speakerTestStopped_ = stopped;
+  speakerTestFinished_ = true;
+  Serial.printf("[speaker-test] %s：%u/%u 帧\n", playbackFailed ? "播放失败" : stopped ? "已停止" : "播放完成", static_cast<unsigned>(offset), static_cast<unsigned>(totalSamples));
 }
 
 void VoiceAudioCapture::captureAndUpload() {

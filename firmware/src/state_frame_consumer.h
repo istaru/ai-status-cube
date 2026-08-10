@@ -26,6 +26,8 @@ struct FrameConsumeResult {
   // 原样交给 otaOffer()，调用方不必再拆装一遍。自带存储的理由见 ota_offer.h。
   bool hasFirmware = false;
   OtaOffer firmware;
+  bool hasSpeakerTest = false;
+  char speakerTestId[48] = {};
 };
 
 class StateFrameRenderer {

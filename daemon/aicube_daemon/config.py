@@ -21,6 +21,13 @@ AUDIO_MAX_BYTES = (AUDIO_SAMPLE_RATE * AUDIO_CHANNELS * AUDIO_SAMPLE_WIDTH
 # 音频属于本地调试产物，不进入 dist，也不随仓库提交。
 AUDIO_CAPTURE_DIR = Path(__file__).resolve().parents[1] / "var" / "audio"
 
+# ---- 本地语音识别与喇叭测试 ----
+WHISPER_CPP_COMMAND = "whisper-cli"
+WHISPER_MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "ggml-base-q5_1.bin"
+WHISPER_LANGUAGE = "zh"
+WHISPER_TIMEOUT_SECONDS = 15.0
+SPEAKER_TEST_COMMAND_TTL = 20.0
+
 PUSH_INTERVAL = 1.0       # 向摆件推送状态的周期（秒）
 
 # ---- 状态判定 ----

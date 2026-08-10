@@ -200,6 +200,14 @@ FrameConsumeResult StateFrameConsumer::consume(const char *rawFrame) {
   if (hasChat) renderer_.renderChat(chat);
   renderer_.renderSaver(time);
   renderer_.renderOverlay(overlay);
+
+  JsonObjectConst speakerTest = root["speaker_test"].as<JsonObjectConst>();
+  const char *speakerTestId = speakerTest["id"] | "";
+  if (!speakerTest.isNull() && speakerTestId[0] != '\0' &&
+      strlen(speakerTestId) < sizeof(result.speakerTestId)) {
+    snprintf(result.speakerTestId, sizeof(result.speakerTestId), "%s", speakerTestId);
+    result.hasSpeakerTest = true;
+  }
   result.accepted = true;
   return result;
 }

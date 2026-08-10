@@ -88,6 +88,38 @@ class AudioFeed(ABC):
         ...
 
 
+class SpeechRecognizer(ABC):
+    """把已落盘的语音 WAV 转成文本。"""
+
+    @abstractmethod
+    def transcribe(self, audio_path) -> str:
+        ...
+
+
+class SpeakerTestCommandSink(ABC):
+    """接收固定喇叭测试意图。"""
+
+    @abstractmethod
+    def enqueue(self) -> str:
+        ...
+
+
+class SpeakerTestCommandFeed(ABC):
+    """给状态帧提供尚未过期的一次性喇叭测试指令。"""
+
+    @abstractmethod
+    def get(self, now: float):
+        ...
+
+
+class VoiceCommandProcessor(ABC):
+    """异步处理已落盘语音，避免阻塞摆件的 HTTP 回执。"""
+
+    @abstractmethod
+    def submit(self, audio_path):
+        ...
+
+
 class FirmwareCatalog(ABC):
     """已发布固件目录：给出状态帧的 firmware 字段，没发布过返回 None。"""
 

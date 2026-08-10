@@ -9,9 +9,9 @@ JSON 状态帧，渲染三页面 + 全局天气/系统状态栏/叠加层 + 开�
 |------|------|
 | `src/` | 主固件源码：`main.cpp` 接线 + `pages/`（页面）、`components/`（UI 组件）、`network/`（连接管线）、`voice/`（唤醒与录音）、`fonts/`（字库），详见下文「架构」 |
 | `include/` | 库级配置头文件：`tft_setup.h`（TFT_eSPI 屏幕/引脚定义）、`lv_conf.h`（LVGL 配置），由 `platformio.ini` 的 build_flags 强制包含 |
-| `hwtest/` | 硬件通路最小测试工程（`tone`/`mic`/`tflite`），各自对应 `platformio.ini` 里独立的测试 env，不碰主固件，详见下文「硬件通路测试环境」 |
+| `hwtest/` | 硬件通路最小测试工程（`mic`/`tflite`），各自对应 `platformio.ini` 里独立的测试 env，不碰主固件，详见下文「硬件通路测试环境」 |
 | `test/` | 主机端单元测试：纯 C++（`main()` + `assert`，不依赖 Arduino），本地编译运行，覆盖步幅、门控、页面仲裁等可移植逻辑 |
-| `tools/` | 构建期脚本：`gen_portal_page.py` 与 `fetch_wake_model.py` 由 `platformio.ini` 的 `extra_scripts` 自动执行；`embed_mp3.py` 手动把 MP3 转成 `hwtest/tone/song_data.h` |
+| `tools/` | 构建期脚本：`gen_portal_page.py` 与 `fetch_wake_model.py` 由 `platformio.ini` 的 `extra_scripts` 自动执行 |
 
 ## 架构
 
@@ -140,7 +140,6 @@ cd firmware
 
 | 环境 | 目录 | 验证内容 |
 |---|---|---|
-| `tonetest` | `hwtest/tone/` | I2S1 → MAX98357A → 喇叭出声（2026-07-30 已通过） |
 | `mictest` | `hwtest/mic/` | MS4030 → I2S0 录音（串口音量条）+ 录 3 秒到 PSRAM 经功放回放 |
 | `tflitetest` | `hwtest/tflite/` | MicroTFLite 在本 Arduino 工程编译链接 + streaming 算子注册冒烟 |
 

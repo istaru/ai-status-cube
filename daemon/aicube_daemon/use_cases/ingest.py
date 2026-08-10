@@ -28,8 +28,13 @@ class IngestChat:
 class IngestAudio:
     """把一段原始 PCM 交给音频端口。"""
 
-    def __init__(self, audio: AudioFeed):
+    def __init__(self, audio: AudioFeed, voice_processor=None):
         self._audio = audio
+        self._voice_processor = voice_processor
 
     def __call__(self, clip):
-        return self._audio.ingest(clip)
+        receipt = self._audio.ingest(clip)
+        if self._voice_processor is None:
+            return receipt
+        self._voice_processor.submit(receipt.path)
+        return receipt

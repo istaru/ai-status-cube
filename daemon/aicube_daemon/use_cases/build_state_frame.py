@@ -33,7 +33,7 @@ class FrameSettings:
 
 @dataclass
 class FrameData:
-    """BuildStateFrame 的单参数输入——把 6 个位置参数包成一个命名域的数据类。
+    """BuildStateFrame 的单参数输入——把组帧输入包成一个命名域的数据类。
     now/dt 由调用方（主循环经 Clock）提供，本用例不读时钟。"""
     now: float = 0.0
     dt: datetime.datetime = None
@@ -41,6 +41,7 @@ class FrameData:
     weather: dict = None
     system: dict = None
     chat: dict = None
+    speaker_test: dict = None
 
 
 class BuildStateFrame:
@@ -56,19 +57,22 @@ class BuildStateFrame:
         self._banner = BatteryBanner(settings.battery_low, settings.battery_low_clear)
 
     def tick(self, now: float = 0.0, dt: "datetime.datetime" = None,
-             tools: list = None, weather=None, system=None, chat=None):
+             tools: list = None, weather=None, system=None, chat=None,
+             speaker_test=None):
         """[[deprecated]] 旧签名保留向后兼容。新代码请用 __call__(data: FrameData)。"""
-        return self._assemble(now, dt, tools or [], weather, system, chat)
+        return self._assemble(now, dt, tools or [], weather, system, chat,
+                              speaker_test)
 
     def __call__(self, data: FrameData):
         """组装一帧。接收 FrameData 单参数（dt 必须由调用方提供）。"""
         return self._assemble(
             data.now, data.dt,
-            data.tools or [], data.weather, data.system, data.chat)
+            data.tools or [], data.weather, data.system, data.chat,
+            data.speaker_test)
 
     def _assemble(self, now: float, dt: "datetime.datetime", tools: list,
-                  weather, system, chat) -> dict:
-        """内部组装，签名与旧 tick 相同"""
+                  weather, system, chat, speaker_test) -> dict:
+        """内部组装，签名与旧 tick 兼容并追加喇叭测试指令。"""
         s = self._settings
         visible = [t for t in tools if t.status != "offline"]
         brightness = brightness_for(dt.hour, s.night_start, s.night_end,
@@ -94,6 +98,7 @@ class BuildStateFrame:
             "system": system,
             "alert": self._banner.evaluate(system),
             "chat": chat,
+            "speaker_test": speaker_test,
             "brightness": brightness,
             # OTA：已发布固件的 SHA256/大小/版本/端口。没发布过就是 None，
             # 摆件见 None 直接跳过。判定升不升级只看 sha256（内容寻址），

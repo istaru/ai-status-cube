@@ -12,7 +12,7 @@ class RunDaemonLoop:
     def __init__(self, tools: ToolStatusFeed, weather: WeatherProvider,
                  system: SystemMonitor, chat: ChatFeed,
                  build_frame: BuildStateFrame, publisher: StatePublisher,
-                 clock: Clock, interval: float):
+                 clock: Clock, interval: float, speaker_test=None):
         self._tools = tools
         self._weather = weather
         self._system = system
@@ -21,6 +21,7 @@ class RunDaemonLoop:
         self._publisher = publisher
         self._clock = clock
         self._interval = interval
+        self._speaker_test = speaker_test
 
     def tick_once(self) -> dict:
         """采一帧并推送，返回这一帧（便于测试与复用）。"""
@@ -32,6 +33,8 @@ class RunDaemonLoop:
             weather=self._weather.get(),
             system=self._system.get(),
             chat=self._chat.get(now),
+            speaker_test=(self._speaker_test.get(now)
+                          if self._speaker_test is not None else None),
         ))
         self._publisher.broadcast(frame)
         return frame

@@ -7,6 +7,7 @@ void chatUpdate(const ChatFrame &frame);
 
 // 唤醒后立即显示本地占位提示；daemon 的真实对话帧到达后会覆盖它。
 void chatShowWakePrompt();
+void chatShowSpeakerTestStatus(const char *text);
 
 #ifndef CHAT_DEMO
 #define CHAT_DEMO 0

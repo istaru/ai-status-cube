@@ -34,7 +34,9 @@ nc 127.0.0.1 8462
 
 ```
 Claude Code ──~/.claude/projects 会话日志解析──┐
-摆件 PCM 录音 ──/audio──────────────────────┤──▶ 聚合 ──▶ TCP :8462 推送 ──▶ 摆件
+摆件 PCM 录音 ──/audio──▶ WAV/本地 ASR──▶ 固定意图 ──┐
+状态采集 ────────────────────────────────────────┼──▶ TCP :8462 推送 ──▶ 摆件
+                                               └──▶ 喇叭测试一次性指令
 Codex CLI  ──~/.codex 会话日志解析──────────┤         └──▶ UDP :8464 发现广播
 Grok       ──（占位，未安装）───────────────┤
 Gemini CLI ──~/.gemini/tmp 活动判定─────────┘
@@ -59,6 +61,7 @@ aicube_daemon/
     chat_log.py         — 字幕聚合状态机（无锁、无时钟）
     firmware_release.py — 「算不算发布过」「帧字段长什么样」的规则
     audio.py            — PCM 格式与时长边界
+    voice_intent.py     — 固定语音意图匹配
 
   use_cases/       ② 业务用例 + 接口定义（只依赖 entities + interfaces）
     interfaces.py       — 抽象接口（端口）＝依赖倒置边界
@@ -73,7 +76,8 @@ aicube_daemon/
     collectors/         — 各工具采集器 + collector_group（数据源）
     gateways/           — 外部/系统网关：weather / sysmon / process / clock（网关 + 原始 I/O 同处）
     services/           — 其他服务：push_service / beacon_service / chat_service /
-                         audio_service / frame_serializer
+                         audio_service / asr_service / speaker_test_service /
+                         frame_serializer
 
   frameworks/      ④ 框架配置与应用组装
     dependencies.py     — 依赖注入工厂（组合根）：唯一装配 ③→② 并运行的地方
@@ -154,8 +158,20 @@ X-Audio-Sample-Width: 2
 ```
 
 每次最多 8 秒（256000 字节）。daemon 会把 PCM 封装成 16kHz/16bit/单声道 WAV，
-保存到 `daemon/var/audio/`，并返回音频 ID、字节数和时长；该目录已被 gitignore，
-仅供后续 whisper.cpp 调试使用。当前尚未接入 ASR、意图分发或回答文本下行。
+保存到 `daemon/var/audio/`，并返回音频 ID、字节数和时长；该目录已被 gitignore。
+保存成功后由本地 whisper.cpp 识别，第一版只匹配“播放音乐”。匹配成功时，状态帧
+会在 `speaker_test` 字段带一个带 ID 的一次性指令，固件收到相同 ID 只播放一次。
+
+首次启用本地 ASR：
+
+```bash
+brew install whisper-cpp
+mkdir -p daemon/models
+curl -L https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin \
+  -o daemon/models/ggml-base-q5_1.bin
+```
+
+没有模型或 `whisper-cli` 时，PCM 仍会保存，但不会触发喇叭测试。
 
 本地用一小段 PCM 验证接口：
 
@@ -192,6 +208,7 @@ TCP :8462 上每秒推一行 JSON（换行分隔）。**权威定义在
 | `system` | dict\|null | `{cpu, mem, down_kbps, up_kbps, battery}`；固件的右上角状态栏只用前四项，`battery` 只喂 `alert` 横幅（台式机为 null，不影响状态栏显示） |
 | `alert` | dict\|null | 电量横幅 `{level: warn\|ok, text}` |
 | `chat` | dict\|null | 字幕页数据 `{state, lines}`；null = 无对话 |
+| `speaker_test` | dict\|null | 喇叭测试指令 `{id, clip}`；null = 没有待播放指令，固件按 ID 去重 |
 | `brightness` | int | 背光 %（真机映射 BLK PWM） |
 | `firmware` | dict\|null | OTA 已发布固件 `{sha256, size, version, port, path}`；null = 没发布过，摆件跳过。**判定升不升级只看 `sha256`**（内容寻址），`version` 仅供显示。不带完整 URL——摆件用它连着的 daemon IP 自己拼，daemon 猜自己的局域网 IP 在多网卡机器上会猜错 |
 

@@ -130,6 +130,15 @@ void chatShowWakePrompt() {
   chatUpdate(frame);
 }
 
+void chatShowSpeakerTestStatus(const char *text) {
+  ChatFrame frame;
+  frame.state = ChatState::Speaking;
+  frame.lineCount = 1;
+  frame.lines[0].fromUser = false;
+  frame.lines[0].text = TextView(text, strlen(text));
+  chatUpdate(frame);
+}
+
 #if CHAT_DEMO
 void chatDemo(lv_obj_t *parent) {
   chatCreate(parent);

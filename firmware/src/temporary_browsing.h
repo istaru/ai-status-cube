@@ -21,6 +21,7 @@ struct BrowseInput {
   bool pressed;
   PageId automaticPage;
   BrowseInterrupt interrupt;
+  bool speakerTestPlaying = false;
 };
 
 struct BrowseOutput {

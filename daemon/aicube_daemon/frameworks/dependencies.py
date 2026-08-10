@@ -25,8 +25,11 @@ from ..adapters.repositories.firmware_store import DiskFirmwareStore
 from ..adapters.services.beacon_service import start_beacon
 from ..adapters.services.chat_service import ChatService
 from ..adapters.services.audio_service import AudioService
+from ..adapters.services.asr_service import WhisperCppRecognizer
 from ..adapters.services.frame_serializer import to_line
 from ..adapters.services.push_service import TcpPushServer
+from ..adapters.services.speaker_test_service import SpeakerTestService
+from ..adapters.services.voice_command_service import VoiceCommandService
 from ..use_cases.build_state_frame import BuildStateFrame, FrameSettings
 from ..use_cases.ingest import IngestAudio, IngestChat, MarkToolError
 from ..use_cases.publish_firmware import PublishFirmware
@@ -65,15 +68,20 @@ def run():
     sysmon = SysMonGateway(PlatformSystemProbe())
     chat = ChatService()
     audio = AudioService()
+    speaker_tests = SpeakerTestService()
+    recognizer = WhisperCppRecognizer()
+    voice_commands = VoiceCommandService(recognizer, speaker_tests)
     firmware_catalog = DiskFirmwareCatalog(firmware_store)
     push = TcpPushServer(encode=to_line)
     ingest_controller = IngestController(
-        MarkToolError(registry), IngestChat(chat), IngestAudio(audio))
+        MarkToolError(registry), IngestChat(chat),
+        IngestAudio(audio, voice_commands))
 
     # ② 应用业务规则
     build_frame = BuildStateFrame(firmware_catalog, _frame_settings())
     loop = RunDaemonLoop(registry, weather, sysmon, chat, build_frame, push,
-                         clock, interval=config.PUSH_INTERVAL)
+                         clock, interval=config.PUSH_INTERVAL,
+                         speaker_test=speaker_tests)
 
     # 接线并启动各服务
     push.start()

@@ -142,8 +142,8 @@ class TestTick(unittest.TestCase):
         self.assertEqual(
             sorted(frame),
             ["alert", "brightness", "chat", "date", "date_ascii", "date_full",
-             "firmware", "page", "system", "time", "time_full", "tools", "type",
-             "weather"])
+             "firmware", "page", "speaker_test", "system", "time", "time_full",
+             "tools", "type", "weather"])
         self.assertEqual(frame["type"], "state")
         self.assertEqual(frame["time"], "12:00")
         self.assertEqual(frame["date"], "2026年7月15日 周三")
@@ -152,6 +152,7 @@ class TestTick(unittest.TestCase):
         self.assertEqual(frame["time_full"], "12:00:00")
         # 旧字段不许被新格式带跑：屏保小字时间与开机彩蛋仍依赖它们
         self.assertEqual(frame["date_ascii"], "07-15 WED")
+        self.assertIsNone(frame["speaker_test"])
         self.assertEqual(
             sorted(frame["tools"][0]),
             ["context_pct", "id", "model", "mood", "sessions", "status"])

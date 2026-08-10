@@ -13,6 +13,10 @@ class VoiceAudioCapture {
   void requestCapture();
   void requestPrompt();
   void requestWakeTest();
+  bool requestSpeakerTest(const char *commandId);
+  void stopSpeakerTest();
+  bool speakerTestPlaying() const { return speakerTestPlaying_; }
+  bool takeSpeakerTestFinished(bool &stopped);
 
   // 由主循环消费，避免语音任务直接操作 LVGL。
   bool takeWakeEvent();
@@ -22,6 +26,7 @@ class VoiceAudioCapture {
   void taskLoop();
   void handleWake(bool forced);
   void playWakePrompt();
+  void playSpeakerTest();
   void captureAndUpload();
   void listenForWake();
   // 返回实际录到的帧数；静音 700ms 提前收尾，满 8 秒强制截断，读取失败返回 0。
@@ -31,10 +36,17 @@ class VoiceAudioCapture {
   volatile bool requested_ = false;
   volatile bool promptRequested_ = false;
   volatile bool wakeTestRequested_ = false;
+  volatile bool speakerTestRequested_ = false;
+  volatile bool speakerTestStopRequested_ = false;
   volatile bool busy_ = false;
+  volatile bool speakerTestPlaying_ = false;
+  volatile bool speakerTestFinished_ = false;
+  volatile bool speakerTestStopped_ = false;
   volatile bool wakeEvent_ = false;
   bool micInstalled_ = false;
   bool speakerInstalled_ = false;
+  char speakerTestId_[48] = {};
+  char lastSpeakerTestId_[48] = {};
   uint32_t lastWakeDebugMs_ = 0;
   VoiceWakeModel wakeModel_;
 };

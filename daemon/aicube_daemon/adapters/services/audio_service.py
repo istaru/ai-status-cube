@@ -18,6 +18,7 @@ class AudioReceipt:
     audio_id: str
     bytes: int
     duration_ms: int
+    path: Path
 
     def to_dict(self) -> dict:
         return {
@@ -55,7 +56,7 @@ class AudioService(AudioFeed):
                 pass
             raise
 
-        receipt = AudioReceipt(audio_id, len(clip.pcm), duration_ms)
+        receipt = AudioReceipt(audio_id, len(clip.pcm), duration_ms, target)
         print(f"[audio] 已保存 {receipt.audio_id}: {receipt.bytes} bytes, "
               f"{receipt.duration_ms}ms")
         return receipt

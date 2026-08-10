@@ -14,6 +14,7 @@ firmware/src/portal_page.h
 firmware/src/voice/generated/
 daemon/dist/
 daemon/var/
+daemon/models/
 
 # 浏览器工具产物（playwright-mcp 本地快照/日志）
 .playwright-mcp/

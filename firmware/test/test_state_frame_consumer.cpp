@@ -108,6 +108,12 @@ int main() {
   assert(!renderer.statusAvailable);
   assert(renderer.chatLineCount == 0);
   assert(renderer.brightness == 100);
+  assert(!minimal.hasSpeakerTest);
+
+  FrameConsumeResult speakerTest = consumer.consume(
+      R"({"type":"state","page":"saver","speaker_test":{"id":"speaker-test-1","clip":"default"}})");
+  assert(speakerTest.accepted && speakerTest.hasSpeakerTest);
+  assert(std::string(speakerTest.speakerTestId) == "speaker-test-1");
 
   FrameConsumeResult nullChat = consumer.consume(R"({"type":"state","page":"saver","chat":null})");
   assert(nullChat.accepted);

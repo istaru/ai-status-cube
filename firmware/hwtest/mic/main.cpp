@@ -26,7 +26,7 @@ constexpr int kPinMicSck = 4;
 constexpr int kPinMicWs = 5;
 constexpr int kPinMicSd = 6;
 
-// ---- 功放（I2S1，引脚与 tonetest 一致，两路总线互不冲突）----
+// ---- 功放（I2S1，与独立功放接线一致，两路总线互不冲突）----
 constexpr i2s_port_t kAmpPort = I2S_NUM_1;
 constexpr int kPinAmpBclk = 15;
 constexpr int kPinAmpLrc = 16;

@@ -22,13 +22,18 @@ BrowseOutput TemporaryBrowsing::update(const BrowseInput &input) {
     nextPage_ = 0;
   }
 
-  if (input.interrupt != BrowseInterrupt::None) {
+  if (input.interrupt != BrowseInterrupt::None && !input.speakerTestPlaying) {
     ignoreUntilRelease_ = true;
     rawPressed_ = input.pressed;
     stablePressed_ = input.pressed;
     clickCount_ = 0;
     PageId page = input.interrupt == BrowseInterrupt::Connection ? PG_WAIT : PG_CHAT;
     return {page, ButtonEvent::None};
+  }
+
+  if (input.speakerTestPlaying) {
+    chatHoldUntilMs_ = 0;
+    ignoreUntilRelease_ = false;
   }
 
   // 语音对话窗口：与 Chat 中断同等待遇——摁住对话页、忽略按键；
@@ -89,5 +94,7 @@ BrowseOutput TemporaryBrowsing::update(const BrowseInput &input) {
     lastBrowseAt_ = input.nowMs;
   }
 
-  return {browsing_ ? temporaryPage_ : input.automaticPage, event};
+  PageId page = input.speakerTestPlaying ? PG_CHAT
+                                         : (browsing_ ? temporaryPage_ : input.automaticPage);
+  return {page, event};
 }

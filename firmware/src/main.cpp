@@ -59,6 +59,10 @@ static ConnectionPhase pumpFrame(uint32_t nowMs) {
     return connection;
   }
 
+  if (result.hasSpeakerTest) {
+    if (voiceAudio.requestSpeakerTest(result.speakerTestId)) chatShowSpeakerTestStatus("喇叭测试准备中");
+  }
+
   automaticPage = result.automaticPage;
   if (result.hasFirmware) {
     otaPendingOffer = result.firmware;  // 自带存储，出了 consume() 依然有效
@@ -114,7 +118,8 @@ static const char *connectionReasonText(ConnectionPhase connection) {
 static void handleButtonEvent(ButtonEvent event) {
   switch (event) {
     case ButtonEvent::MuteRequested:
-      Serial.println("[button] 已识别双击；静音功能待实现");
+      voiceAudio.stopSpeakerTest();
+      Serial.println("[button] 已识别双击；请求停止喇叭测试");
       break;
     case ButtonEvent::ReconfigureRequested:
       Serial.println("[button] 已识别长按，进入重新配网");
@@ -190,6 +195,10 @@ void loop() {
     chatShowWakePrompt();
     Serial.println("[voice] 已切换 AI 对话界面，等待语音输入");
   }
+  bool speakerTestStopped = false;
+  if (voiceAudio.takeSpeakerTestFinished(speakerTestStopped)) {
+    chatShowSpeakerTestStatus(speakerTestStopped ? "喇叭测试已停止" : "喇叭测试播放完成");
+  }
   if (Serial.available()) {
     const char command = static_cast<char>(Serial.read());
     if (command == 'v' || command == 'V') voiceAudio.requestCapture();
@@ -210,7 +219,8 @@ void loop() {
         ? BrowseInterrupt::Connection
         : automaticPage == PG_CHAT ? BrowseInterrupt::Chat : BrowseInterrupt::None;
     display = temporaryBrowsing.update({
-        nowMs, digitalRead(PIN_BUTTON) == LOW, automaticPage, interrupt});
+        nowMs, digitalRead(PIN_BUTTON) == LOW, automaticPage, interrupt,
+        voiceAudio.speakerTestPlaying()});
     handleButtonEvent(display.event);
   }
 

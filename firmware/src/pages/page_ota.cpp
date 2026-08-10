@@ -64,7 +64,7 @@ void otaFadeOutReady(lv_anim_t *) {
   lv_anim_set_var(&in, otaPage);
   lv_anim_set_exec_cb(&in, otaOpa);
   lv_anim_set_values(&in, LV_OPA_TRANSP, LV_OPA_COVER);
-  lv_anim_set_duration(&in, 160);
+  lv_anim_set_time(&in, 160);
   lv_anim_set_path_cb(&in, lv_anim_path_ease_out);
   lv_anim_set_ready_cb(&in, otaFadeInReady);
   lv_anim_start(&in);
@@ -79,7 +79,7 @@ void otaTransition(bool failed) {
   lv_anim_set_var(&out, otaPage);
   lv_anim_set_exec_cb(&out, otaOpa);
   lv_anim_set_values(&out, from, LV_OPA_TRANSP);
-  lv_anim_set_duration(&out, 120);
+  lv_anim_set_time(&out, 120);
   lv_anim_set_path_cb(&out, lv_anim_path_ease_out);
   lv_anim_set_ready_cb(&out, otaFadeOutReady);
   lv_anim_start(&out);
@@ -187,7 +187,7 @@ void otaPageUpdate() {
     lv_anim_set_var(&progress, &otaBarValue);
     lv_anim_set_exec_cb(&progress, otaProgressAnim);
     lv_anim_set_values(&progress, otaBarValue, percent);
-    lv_anim_set_duration(&progress, 160);
+    lv_anim_set_time(&progress, 160);
     lv_anim_set_path_cb(&progress, lv_anim_path_linear);
     lv_anim_set_ready_cb(&progress, otaProgressReady);
     lv_anim_start(&progress);

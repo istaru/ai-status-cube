@@ -68,7 +68,6 @@ aicube_daemon/
     build_state_frame.py— 组一帧（firmware 字段/阈值经端口与 FrameSettings 注入）
     run_loop.py         — 主循环节拍：采集→组帧→推送
     ingest.py           — 接收报错 / 字幕 / 音频三条入站
-    publish_firmware.py — 发布固件
 
   adapters/        ③ 接口适配器（格式转换 + 具体实现，实现 interfaces）
     controllers/        — 入站 HTTP：ingest/device 控制器 + HTTP 服务器

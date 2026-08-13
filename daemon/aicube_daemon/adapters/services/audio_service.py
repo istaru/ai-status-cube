@@ -8,7 +8,6 @@ import wave
 from dataclasses import dataclass
 from pathlib import Path
 
-from ... import config
 from ...entities.audio import PcmClip, validate_pcm
 from ...use_cases.interfaces import AudioFeed
 
@@ -29,9 +28,9 @@ class AudioReceipt:
 
 
 class AudioService(AudioFeed):
-    def __init__(self, capture_dir: Path = None, max_seconds: int = None):
-        self._capture_dir = Path(capture_dir or config.AUDIO_CAPTURE_DIR)
-        self._max_seconds = max_seconds or config.AUDIO_MAX_SECONDS
+    def __init__(self, capture_dir, max_seconds):
+        self._capture_dir = Path(capture_dir)
+        self._max_seconds = max_seconds
 
     def ingest(self, clip: PcmClip) -> AudioReceipt:
         duration_ms = validate_pcm(clip, self._max_seconds)

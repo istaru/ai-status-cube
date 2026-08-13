@@ -6,15 +6,15 @@
 import threading
 import time
 
-from ... import config
 from ...entities.chat_log import ChatLog
-from ...use_cases.interfaces import ChatFeed
+from ...use_cases.interfaces import ChatEventSink, ChatSnapshotFeed
 
 
-class ChatService(ChatFeed):
-    def __init__(self):
+class ChatService(ChatSnapshotFeed, ChatEventSink):
+    def __init__(self, max_lines, page_hold):
         self._lock = threading.Lock()
-        self._log = ChatLog(max_lines=config.CHAT_MAX_LINES)
+        self._page_hold = page_hold
+        self._log = ChatLog(max_lines=max_lines)
 
     def ingest(self, payload: dict) -> bool:
         with self._lock:
@@ -22,4 +22,4 @@ class ChatService(ChatFeed):
 
     def get(self, now: float):
         with self._lock:
-            return self._log.snapshot(now, config.CHAT_PAGE_HOLD)
+            return self._log.snapshot(now, self._page_hold)

@@ -37,7 +37,7 @@ class TestSpeakerTestService(unittest.TestCase):
             recognizer = FakeRecognizer("播放音乐。")
             commands = SpeakerTestService(ttl_seconds=20)
             processor = ImmediateVoiceProcessor(recognizer, commands)
-            ingest = IngestAudio(AudioService(Path(directory)), processor)
+            ingest = IngestAudio(AudioService(Path(directory), 8), processor)
             receipt = ingest(PcmClip(b"\0\0" * 160, "audio/pcm", 16000, 1, 2))
 
             self.assertTrue(receipt.path.exists())
@@ -48,9 +48,9 @@ class TestSpeakerTestService(unittest.TestCase):
 
     def test_非固定意图不产生指令(self):
         with tempfile.TemporaryDirectory() as directory:
-            commands = SpeakerTestService()
+            commands = SpeakerTestService(ttl_seconds=20)
             processor = ImmediateVoiceProcessor(FakeRecognizer("测试喇叭"), commands)
-            ingest = IngestAudio(AudioService(Path(directory)), processor)
+            ingest = IngestAudio(AudioService(Path(directory), 8), processor)
             ingest(PcmClip(b"\0\0" * 160, "audio/pcm", 16000, 1, 2))
             self.assertIsNone(commands.get(1000000000))
 

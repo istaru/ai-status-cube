@@ -2,7 +2,7 @@
 # 控制器把解析好的载荷（含 PcmClip）交给这些用例；用例只认端口，不认 HTTP。
 # 三条入站：报错打点、对话字幕、摆件语音 PCM。
 
-from .interfaces import AudioFeed, ChatFeed, ToolStatusRegistry
+from .interfaces import AudioFeed, ChatEventSink, ToolStatusRegistry
 
 
 class MarkToolError:
@@ -18,7 +18,7 @@ class MarkToolError:
 class IngestChat:
     """把一条字幕事件交给对话字幕聚合。"""
 
-    def __init__(self, chat: ChatFeed):
+    def __init__(self, chat: ChatEventSink):
         self._chat = chat
 
     def __call__(self, payload: dict) -> bool:

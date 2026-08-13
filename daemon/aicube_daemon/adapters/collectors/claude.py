@@ -8,7 +8,6 @@
 import json
 
 from .base import Collector
-from ... import config
 from ...entities.tool_status import SessionInfo, ToolStatus
 
 _SCAN_INTERVAL = 2.0
@@ -17,13 +16,19 @@ _SCAN_INTERVAL = 2.0
 class ClaudeCollector(Collector):
     tool = "claude"
 
-    def __init__(self, probe):
+    def __init__(self, probe, projects_dir, session_fresh, working_window,
+                 sweat_pct, sweat_clear_pct):
         super().__init__(probe)
+        self._projects_dir = projects_dir
+        self._session_fresh = session_fresh
+        self._working_window = working_window
+        self._sweat_pct = sweat_pct
+        self._sweat_clear_pct = sweat_clear_pct
         self._last_scan = 0.0
         self._parse_cache = {}
 
     def _fresh_files(self, now: float):
-        root = config.CLAUDE_PROJECTS_DIR
+        root = self._projects_dir
         if not root.is_dir():
             return []
         out = []
@@ -32,7 +37,7 @@ class ClaudeCollector(Collector):
                 mtime = path.stat().st_mtime
             except OSError:
                 continue
-            if now - mtime <= config.CLAUDE_SESSION_FRESH:
+            if now - mtime <= self._session_fresh:
                 out.append((path, mtime))
         return out
 
@@ -85,8 +90,8 @@ class ClaudeCollector(Collector):
                     del self.state.sessions[session_id]
         return self.aggregate(
             now,
-            working_window=config.WORKING_WINDOW,
-            expire=config.CLAUDE_SESSION_FRESH,
+            working_window=self._working_window,
+            expire=self._session_fresh,
             process_alive=self._probe.is_alive("claude"),
-            sweat_pct=config.CTX_SWEAT_PCT,
-            sweat_clear_pct=config.CTX_SWEAT_CLEAR_PCT)
+            sweat_pct=self._sweat_pct,
+            sweat_clear_pct=self._sweat_clear_pct)

@@ -1,12 +1,10 @@
 # 驱动：天气数据源（Open-Meteo + IP 定位）
 # IP 定位 + Open-Meteo（免费、无 key）。只负责「拉一次天气」这件网络 I/O，
 # 定时刷新/缓存/失败保留旧值在适配器层（WeatherGateway）。
-# 注意：开代理时 IP 定位到的是代理出口城市，config.FIXED_LOCATION 可手动锁定。
+# 注意：开代理时 IP 定位到的是代理出口城市，fixed_location 可手动锁定。
 
 import json
 import urllib.request
-
-from ... import config
 
 # WMO 天气码 → 中文现象（Open-Meteo 用 WMO 标准码）
 _WMO = {
@@ -29,9 +27,12 @@ def _get_json(url: str) -> dict:
 
 
 class OpenMeteoSource:
+    def __init__(self, fixed_location=None):
+        self._fixed_location = fixed_location
+
     def _locate(self):
-        if config.FIXED_LOCATION:
-            return config.FIXED_LOCATION
+        if self._fixed_location:
+            return self._fixed_location
         geo = _get_json("http://ip-api.com/json/?lang=zh-CN&fields=status,city,lat,lon")
         if geo.get("status") != "success":
             raise RuntimeError(f"IP 定位失败: {geo}")

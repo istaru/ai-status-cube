@@ -5,11 +5,15 @@
 
 import sys
 
-from .frameworks.dependencies import make_publish_firmware, run
+from .adapters.repositories.firmware_store import DiskFirmwareStore
+from . import config
+from .frameworks.dependencies import run
 
 if len(sys.argv) > 1 and sys.argv[1] == "publish":
     source = sys.argv[2] if len(sys.argv) > 2 else None
-    info = make_publish_firmware()(source)
+    store = DiskFirmwareStore(config.FIRMWARE_DIST_DIR,
+                              config.FIRMWARE_BUILD_PATH)
+    info = store.publish(source)
     print(f"[ota] 已发布 {info['version']}")
     print(f"      SHA256 {info['sha256']}")
     print(f"      大小   {info['size'] / 1024:.0f}KB")

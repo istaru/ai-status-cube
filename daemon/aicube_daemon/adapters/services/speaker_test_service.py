@@ -4,13 +4,12 @@ import threading
 import time
 import uuid
 
-from ... import config
 from ...use_cases.interfaces import SpeakerTestCommandFeed, SpeakerTestCommandSink
 
 
 class SpeakerTestService(SpeakerTestCommandFeed, SpeakerTestCommandSink):
-    def __init__(self, ttl_seconds: float = None):
-        self._ttl_seconds = ttl_seconds or config.SPEAKER_TEST_COMMAND_TTL
+    def __init__(self, ttl_seconds):
+        self._ttl_seconds = ttl_seconds
         self._lock = threading.Lock()
         self._pending = None
 

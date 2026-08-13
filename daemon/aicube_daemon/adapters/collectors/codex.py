@@ -10,7 +10,6 @@
 import json
 
 from .base import Collector
-from ... import config
 from ...entities.tool_status import SessionInfo, ToolStatus
 
 _SCAN_INTERVAL = 2.0
@@ -19,14 +18,20 @@ _SCAN_INTERVAL = 2.0
 class CodexCollector(Collector):
     tool = "codex"
 
-    def __init__(self, probe):
+    def __init__(self, probe, sessions_dir, session_fresh, working_window,
+                 sweat_pct, sweat_clear_pct):
         super().__init__(probe)
+        self._sessions_dir = sessions_dir
+        self._session_fresh = session_fresh
+        self._working_window = working_window
+        self._sweat_pct = sweat_pct
+        self._sweat_clear_pct = sweat_clear_pct
         self._last_scan = 0.0
         # 每个文件解析开销不小，按 (mtime, size) 缓存解析结果
         self._parse_cache = {}  # type: dict
 
     def _fresh_files(self, now: float):
-        root = config.CODEX_SESSIONS_DIR
+        root = self._sessions_dir
         if not root.is_dir():
             return []
         out = []
@@ -37,7 +42,7 @@ class CodexCollector(Collector):
                     mtime = f.stat().st_mtime
                 except OSError:
                     continue
-                if now - mtime <= config.CODEX_SESSION_FRESH:
+                if now - mtime <= self._session_fresh:
                     out.append((f, mtime))
         return out
 
@@ -96,9 +101,9 @@ class CodexCollector(Collector):
                     del self.state.sessions[sid]
         return self.aggregate(
             now,
-            working_window=config.WORKING_WINDOW,
-            expire=config.CODEX_SESSION_FRESH,
+            working_window=self._working_window,
+            expire=self._session_fresh,
             process_alive=self._probe.is_alive("codex"),
-            sweat_pct=config.CTX_SWEAT_PCT,
-            sweat_clear_pct=config.CTX_SWEAT_CLEAR_PCT,
+            sweat_pct=self._sweat_pct,
+            sweat_clear_pct=self._sweat_clear_pct,
         )

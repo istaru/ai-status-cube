@@ -32,7 +32,9 @@ def _settings() -> FrameSettings:
 def make_builder(now: float = 0.0) -> BuildStateFrame:
     """组帧用例 + 磁盘固件目录（读 config.FIRMWARE_DIST_DIR，测试可临时替换）。
     now 形参仅为兼容旧调用点，用例本身已不吃时钟。"""
-    return BuildStateFrame(DiskFirmwareCatalog(DiskFirmwareStore()), _settings())
+    return BuildStateFrame(DiskFirmwareCatalog(DiskFirmwareStore(
+        config.FIRMWARE_DIST_DIR, config.FIRMWARE_BUILD_PATH),
+        config.HTTP_DEVICE_PORT), _settings())
 
 
 def _brightness(hour: int) -> int:

@@ -76,7 +76,8 @@ class NullPublisher:
 
 class TestAnimationInputs(unittest.TestCase):
     def test_乱序报错事件不会缩短皱眉保持时间(self):
-        collector = ClaudeCollector(AliveProbe())
+        collector = ClaudeCollector(
+            AliveProbe(), None, 1800.0, 10.0, 80, 75)
 
         collector.mark_error(100.0, 30.0)
         collector.mark_error(90.0, 30.0)
@@ -84,7 +85,8 @@ class TestAnimationInputs(unittest.TestCase):
         self.assertEqual(collector.state.error_until, 130.0)
 
     def test_新的报错事件可以延长皱眉保持时间(self):
-        collector = ClaudeCollector(AliveProbe())
+        collector = ClaudeCollector(
+            AliveProbe(), None, 1800.0, 10.0, 80, 75)
 
         collector.mark_error(100.0, 30.0)
         collector.mark_error(110.0, 30.0)
@@ -92,7 +94,7 @@ class TestAnimationInputs(unittest.TestCase):
         self.assertEqual(collector.state.error_until, 140.0)
 
     def test_慢客户端发送时不持有客户端列表锁(self):
-        server = TcpPushServer(encode=lambda frame: b"frame")
+        server = TcpPushServer(encode=lambda frame: b"frame", port=0)
         client = FakeClient(server._lock)
         server._clients.append(client)
 
@@ -102,7 +104,7 @@ class TestAnimationInputs(unittest.TestCase):
         self.assertEqual(client.sent, [b"frame"])
 
     def test_断开的客户端从列表移除(self):
-        server = TcpPushServer(encode=lambda frame: b"frame")
+        server = TcpPushServer(encode=lambda frame: b"frame", port=0)
         client = FakeClient(server._lock, fail=True)
         server._clients.append(client)
 

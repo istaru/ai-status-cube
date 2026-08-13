@@ -32,13 +32,7 @@ from ..adapters.services.speaker_test_service import SpeakerTestService
 from ..adapters.services.voice_command_service import VoiceCommandService
 from ..use_cases.build_state_frame import BuildStateFrame, FrameSettings
 from ..use_cases.ingest import IngestAudio, IngestChat, MarkToolError
-from ..use_cases.publish_firmware import PublishFirmware
 from ..use_cases.run_loop import RunDaemonLoop
-
-
-def make_publish_firmware() -> PublishFirmware:
-    """CLI 用：发布固件用例（自带磁盘存储驱动）。"""
-    return PublishFirmware(DiskFirmwareStore())
 
 
 def _frame_settings() -> FrameSettings:
@@ -53,29 +47,49 @@ def _frame_settings() -> FrameSettings:
     )
 
 
+def _collector_settings():
+    return {
+        "working_window": config.WORKING_WINDOW,
+        "sweat_pct": config.CTX_SWEAT_PCT,
+        "sweat_clear_pct": config.CTX_SWEAT_CLEAR_PCT,
+    }
+
+
 def run():
     # 具体实现（原始 I/O 与系统访问）
     process_list = ProcessList()
-    firmware_store = DiskFirmwareStore()
+    firmware_store = DiskFirmwareStore(config.FIRMWARE_DIST_DIR,
+                                       config.FIRMWARE_BUILD_PATH)
     clock = SystemClock()
+    collector_settings = _collector_settings()
 
     # ③ 接口适配器
     probe = CachedProcessProbe(process_list)
     registry = CollectorGroup([
-        ClaudeCollector(probe), CodexCollector(probe),
-        GeminiCollector(probe), GrokCollector(probe)], config.TOOL_SLOTS)
-    weather = WeatherGateway(OpenMeteoSource())
+        ClaudeCollector(probe, config.CLAUDE_PROJECTS_DIR,
+                        config.CLAUDE_SESSION_FRESH, **collector_settings),
+        CodexCollector(probe, config.CODEX_SESSIONS_DIR,
+                       config.CODEX_SESSION_FRESH, **collector_settings),
+        GeminiCollector(probe, config.GEMINI_TMP_DIR, config.GEMINI_SETTINGS,
+                        config.GEMINI_SESSION_FRESH, **collector_settings),
+        GrokCollector(probe)], config.TOOL_SLOTS)
+    weather = WeatherGateway(
+        OpenMeteoSource(config.FIXED_LOCATION),
+        config.WEATHER_REFRESH, config.WEATHER_RETRY)
     sysmon = SysMonGateway(PlatformSystemProbe())
-    chat = ChatService()
-    audio = AudioService()
-    speaker_tests = SpeakerTestService()
-    recognizer = WhisperCppRecognizer()
+    chat = ChatService(config.CHAT_MAX_LINES, config.CHAT_PAGE_HOLD)
+    audio = AudioService(config.AUDIO_CAPTURE_DIR, config.AUDIO_MAX_SECONDS)
+    speaker_tests = SpeakerTestService(config.SPEAKER_TEST_COMMAND_TTL)
+    recognizer = WhisperCppRecognizer(
+        config.WHISPER_CPP_COMMAND, config.WHISPER_MODEL_PATH,
+        config.WHISPER_LANGUAGE, config.WHISPER_TIMEOUT_SECONDS)
     voice_commands = VoiceCommandService(recognizer, speaker_tests)
-    firmware_catalog = DiskFirmwareCatalog(firmware_store)
-    push = TcpPushServer(encode=to_line)
+    firmware_catalog = DiskFirmwareCatalog(firmware_store,
+                                           config.HTTP_DEVICE_PORT)
+    push = TcpPushServer(encode=to_line, port=config.TCP_PUSH_PORT)
     ingest_controller = IngestController(
         MarkToolError(registry), IngestChat(chat),
-        IngestAudio(audio, voice_commands))
+        IngestAudio(audio, voice_commands), config.ERROR_FACE_HOLD)
 
     # ② 应用业务规则
     build_frame = BuildStateFrame(firmware_catalog, _frame_settings())
@@ -85,9 +99,12 @@ def run():
 
     # 接线并启动各服务
     push.start()
-    start_ingest_server(ingest_controller)
-    start_beacon()
-    start_device_server(firmware_store, DeviceReportController().report)
+    start_ingest_server(ingest_controller, config.HTTP_INGEST_BIND,
+                        config.HTTP_INGEST_PORT, config.AUDIO_MAX_BYTES)
+    start_beacon(config.UDP_BEACON_MAGIC, config.TCP_PUSH_PORT,
+                 config.UDP_BEACON_PORT, config.UDP_BEACON_INTERVAL)
+    start_device_server(firmware_store, DeviceReportController().report,
+                        config.HTTP_DEVICE_PORT)
 
     print(f"[main] 采集器已启动: TCP推送 :{config.TCP_PUSH_PORT} | "
           f"HTTP接收 :{config.HTTP_INGEST_PORT} | UDP广播 :{config.UDP_BEACON_PORT} | "

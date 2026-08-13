@@ -4,7 +4,6 @@
 
 import time
 
-from ... import config
 from ...entities.audio import PcmClip
 
 
@@ -35,17 +34,20 @@ def _pcm_clip_from_headers(pcm: bytes, headers: dict) -> PcmClip:
 
 
 class IngestController:
-    def __init__(self, mark_error, ingest_chat, ingest_audio=None):
+    def __init__(self, mark_error, ingest_chat, ingest_audio=None,
+                 error_hold=0.0, now=time.time):
         self._mark_error = mark_error
         self._ingest_chat = ingest_chat
         self._ingest_audio = ingest_audio
+        self._error_hold = error_hold
+        self._now = now
 
     def event(self, payload: dict) -> bool:
         # {"tool": "claude", "event": "error"} → 该工具皱眉 ERROR_FACE_HOLD 秒
         if payload.get("event") != "error":
             return False
-        return self._mark_error(payload.get("tool"), time.time(),
-                                config.ERROR_FACE_HOLD)
+        return self._mark_error(payload.get("tool"), self._now(),
+                                self._error_hold)
 
     def chat(self, payload: dict) -> bool:
         # {"state": "listening|thinking|speaking", "role": "user|assistant",

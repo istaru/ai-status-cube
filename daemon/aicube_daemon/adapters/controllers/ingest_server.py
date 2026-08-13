@@ -11,8 +11,6 @@ import ipaddress
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from ... import config
-
 
 def _read_exact(stream, length):
     chunks = []
@@ -67,7 +65,7 @@ def _read_body(handler, max_bytes=None):
     return _read_exact(handler.rfile, length)
 
 
-def start_ingest_server(controller, host=None, port=None):
+def start_ingest_server(controller, host, port, max_audio_bytes):
     """controller 需提供 event/chat/audio 方法；返回 HTTP 服务实例。"""
 
     routes = {
@@ -82,7 +80,7 @@ def start_ingest_server(controller, host=None, port=None):
                 return
             if self.path == "/audio":
                 try:
-                    body = _read_body(self, config.AUDIO_MAX_BYTES)
+                    body = _read_body(self, max_audio_bytes)
                     receipt = controller.audio(body, dict(self.headers.items()))
                 except ValueError as exc:
                     # send_error 的响应行只认 latin-1，中文原因要写进服务端日志，不能塞给客户端
@@ -119,9 +117,7 @@ def start_ingest_server(controller, host=None, port=None):
         def log_message(self, *args):
             pass  # 入站服务不刷屏
 
-    httpd = ThreadingHTTPServer((host or config.HTTP_INGEST_BIND,
-                                 config.HTTP_INGEST_PORT if port is None else port),
-                                Handler)
+    httpd = ThreadingHTTPServer((host, port), Handler)
     threading.Thread(target=httpd.serve_forever,
                      daemon=True, name="http-ingest").start()
     return httpd

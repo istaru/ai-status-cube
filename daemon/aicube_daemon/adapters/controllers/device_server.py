@@ -9,10 +9,8 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from ... import config
 
-
-def start_device_server(store, report):
+def start_device_server(store, report, port):
     """store 提供 bin_exists()/read_bin()；report(payload, peer) 处理上报。"""
 
     class Handler(BaseHTTPRequestHandler):
@@ -47,6 +45,6 @@ def start_device_server(store, report):
         def log_message(self, *args):
             pass  # 固件下载会刷屏，报告我们自己打
 
-    httpd = ThreadingHTTPServer(("0.0.0.0", config.HTTP_DEVICE_PORT), Handler)
+    httpd = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     threading.Thread(target=httpd.serve_forever,
                      daemon=True, name="http-device").start()

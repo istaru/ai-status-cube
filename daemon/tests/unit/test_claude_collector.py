@@ -3,7 +3,6 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from aicube_daemon.adapters.collectors.claude import ClaudeCollector
 
@@ -30,8 +29,8 @@ class TestClaudeCollector(unittest.TestCase):
             ]), encoding="utf-8")
             os.utime(path, (100.0, 100.0))
 
-            with patch("aicube_daemon.adapters.collectors.claude.config.CLAUDE_PROJECTS_DIR", root, create=True):
-                status = ClaudeCollector(AliveProbe()).poll(105.0)
+            status = ClaudeCollector(
+                AliveProbe(), root, 6 * 60 * 60, 10.0, 80, 75).poll(105.0)
 
             self.assertEqual(status.status, "working")
             self.assertEqual(status.model, "claude-sonnet")

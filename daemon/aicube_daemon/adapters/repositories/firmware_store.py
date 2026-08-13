@@ -14,7 +14,6 @@ import subprocess
 import time
 from pathlib import Path
 
-from ... import config
 from ...use_cases.interfaces import FirmwareStore
 
 
@@ -42,12 +41,15 @@ def _version_string() -> str:
 
 
 class DiskFirmwareStore(FirmwareStore):
-    """dist/ 目录下的固件分发。目录来自 config，运行时可被测试替换。"""
+    """dist/ 目录下的固件分发。目录与默认产物路径由组合根注入。"""
+
+    def __init__(self, dist_dir, build_path):
+        self._dist_dir = Path(dist_dir)
+        self._build_path = Path(build_path)
 
     @property
     def _dir(self) -> Path:
-        # 每次现取：测试会临时替换 config.FIRMWARE_DIST_DIR
-        return config.FIRMWARE_DIST_DIR
+        return self._dist_dir
 
     def bin_path(self) -> Path:
         return self._dir / "firmware.bin"
@@ -68,7 +70,7 @@ class DiskFirmwareStore(FirmwareStore):
 
     def publish(self, source=None) -> dict:
         """把编译产物发布出去。零参数即可：默认取 firmware/.pio 的 firmware.bin。"""
-        source = Path(source) if source else config.FIRMWARE_BUILD_PATH
+        source = Path(source) if source else self._build_path
         if not source.exists():
             raise SystemExit(
                 f"找不到固件产物：{source}\n"

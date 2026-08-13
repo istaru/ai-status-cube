@@ -4,13 +4,13 @@
 # BuildStateFrame；本用例既不碰 socket，也不 import time/datetime，只按节拍串联。
 
 from .build_state_frame import BuildStateFrame, FrameData
-from .interfaces import (ChatFeed, Clock, StatePublisher, SystemMonitor,
+from .interfaces import (ChatSnapshotFeed, Clock, StatePublisher, SystemMonitor,
                     ToolStatusFeed, WeatherProvider)
 
 
 class RunDaemonLoop:
     def __init__(self, tools: ToolStatusFeed, weather: WeatherProvider,
-                 system: SystemMonitor, chat: ChatFeed,
+                 system: SystemMonitor, chat: ChatSnapshotFeed,
                  build_frame: BuildStateFrame, publisher: StatePublisher,
                  clock: Clock, interval: float, speaker_test=None):
         self._tools = tools

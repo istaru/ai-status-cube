@@ -39,9 +39,9 @@ class TestAudioIngestHttp(unittest.TestCase):
             controller = IngestController(
                 lambda tool, now, hold: True,
                 lambda payload: True,
-                IngestAudio(AudioService(Path(directory))),
+                IngestAudio(AudioService(Path(directory), 8)),
             )
-            server = start_ingest_server(controller, host="127.0.0.1", port=0)
+            server = start_ingest_server(controller, "127.0.0.1", 0, 256000)
             try:
                 pcm = b"\x00\x00\x01\x00" * 160
                 request = (
@@ -75,9 +75,9 @@ class TestAudioIngestHttp(unittest.TestCase):
             controller = IngestController(
                 lambda tool, now, hold: True,
                 lambda payload: True,
-                IngestAudio(AudioService(Path(directory))),
+                IngestAudio(AudioService(Path(directory), 8)),
             )
-            server = start_ingest_server(controller, host="127.0.0.1", port=0)
+            server = start_ingest_server(controller, "127.0.0.1", 0, 256000)
             try:
                 request = (
                     b"POST /audio HTTP/1.1\r\n"

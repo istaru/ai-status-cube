@@ -5,14 +5,13 @@
 import socket
 import threading
 
-from ... import config
 from ...use_cases.interfaces import StatePublisher
 
 
 class TcpPushServer(StatePublisher):
     """TCP 状态推送。客户端（摆件/模拟摆件）任意多个。"""
 
-    def __init__(self, encode, port: int = config.TCP_PUSH_PORT):
+    def __init__(self, encode, port):
         self._encode = encode  # frame(dict) -> bytes（含换行分隔）
         self.port = port
         self._clients = []  # type: list

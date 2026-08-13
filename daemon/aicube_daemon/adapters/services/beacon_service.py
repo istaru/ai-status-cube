@@ -5,20 +5,18 @@ import socket
 import threading
 import time
 
-from ... import config
 
-
-def start_beacon():
-    msg = f"{config.UDP_BEACON_MAGIC} tcp={config.TCP_PUSH_PORT}".encode()
+def start_beacon(magic, tcp_port, beacon_port, interval):
+    msg = f"{magic} tcp={tcp_port}".encode()
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
 
     def loop():
         while True:
             try:
-                sock.sendto(msg, ("255.255.255.255", config.UDP_BEACON_PORT))
+                sock.sendto(msg, ("255.255.255.255", beacon_port))
             except OSError:
                 pass
-            time.sleep(config.UDP_BEACON_INTERVAL)
+            time.sleep(interval)
 
     threading.Thread(target=loop, daemon=True, name="udp-beacon").start()

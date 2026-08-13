@@ -68,16 +68,24 @@ class SystemMonitor(ABC):
         ...
 
 
-class ChatFeed(ABC):
-    """对话字幕页数据源：进行中给字幕、静默超时给 None。"""
+class ChatSnapshotFeed(ABC):
+    """对话字幕页读取端口：进行中给字幕、静默超时给 None。"""
 
     @abstractmethod
     def get(self, now: float) -> Optional[dict]:
         ...
 
+
+class ChatEventSink(ABC):
+    """对话事件写入端口。"""
+
     @abstractmethod
     def ingest(self, payload: dict) -> bool:
         ...
+
+
+class ChatFeed(ChatSnapshotFeed, ChatEventSink):
+    """兼容接口：同时提供字幕读取与事件写入。"""
 
 
 class AudioFeed(ABC):
@@ -128,6 +136,8 @@ class FirmwareCatalog(ABC):
         ...
 
 
+
+
 class StatePublisher(ABC):
     """把组好的一帧状态推给所有已连接的摆件。"""
 
@@ -137,8 +147,24 @@ class StatePublisher(ABC):
 
 
 class FirmwareStore(ABC):
-    """固件产物的持久化：把编译产物登记为「可供摆件升级」，返回 manifest。"""
+    """固件产物持久化端口，供 OTA 设备驱动与 CLI 发布适配器使用。"""
 
     @abstractmethod
     def publish(self, source=None) -> dict:
+        ...
+
+    @abstractmethod
+    def bin_path(self):
+        ...
+
+    @abstractmethod
+    def bin_exists(self) -> bool:
+        ...
+
+    @abstractmethod
+    def read_bin(self) -> bytes:
+        ...
+
+    @abstractmethod
+    def read_manifest(self):
         ...

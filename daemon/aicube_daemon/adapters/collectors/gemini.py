@@ -11,7 +11,6 @@
 import json
 
 from .base import Collector
-from ... import config
 from ...entities.tool_status import SessionInfo, ToolStatus
 
 _SCAN_INTERVAL = 2.0
@@ -21,8 +20,15 @@ _SETTINGS_TTL = 60.0  # 模型名来自配置文件，变化极少，1 分钟重
 class GeminiCollector(Collector):
     tool = "gemini"
 
-    def __init__(self, probe):
+    def __init__(self, probe, tmp_dir, settings_path, session_fresh,
+                 working_window, sweat_pct, sweat_clear_pct):
         super().__init__(probe)
+        self._tmp_dir = tmp_dir
+        self._settings_path = settings_path
+        self._session_fresh = session_fresh
+        self._working_window = working_window
+        self._sweat_pct = sweat_pct
+        self._sweat_clear_pct = sweat_clear_pct
         self._last_scan = 0.0
         self._model_cache = (0.0, "")  # type: tuple
 
@@ -32,7 +38,7 @@ class GeminiCollector(Collector):
             return model
         model = ""
         try:
-            data = json.loads(config.GEMINI_SETTINGS.read_text("utf-8"))
+            data = json.loads(self._settings_path.read_text("utf-8"))
             raw = data.get("model")
             if isinstance(raw, str):
                 model = raw
@@ -48,7 +54,7 @@ class GeminiCollector(Collector):
             self._last_scan = now
             model = self._model(now)
             seen = set()
-            root = config.GEMINI_TMP_DIR
+            root = self._tmp_dir
             if root.is_dir():
                 # 每个项目一个 hash 目录，logs.json 新鲜即视为一个开着的会话
                 for log in root.glob("*/logs.json"):
@@ -56,7 +62,7 @@ class GeminiCollector(Collector):
                         mtime = log.stat().st_mtime
                     except OSError:
                         continue
-                    if now - mtime > config.GEMINI_SESSION_FRESH:
+                    if now - mtime > self._session_fresh:
                         continue
                     sid = log.parent.name
                     seen.add(sid)
@@ -69,9 +75,9 @@ class GeminiCollector(Collector):
                     del self.state.sessions[sid]
         return self.aggregate(
             now,
-            working_window=config.WORKING_WINDOW,
-            expire=config.GEMINI_SESSION_FRESH,
+            working_window=self._working_window,
+            expire=self._session_fresh,
             process_alive=self._probe.is_alive("gemini"),
-            sweat_pct=config.CTX_SWEAT_PCT,
-            sweat_clear_pct=config.CTX_SWEAT_CLEAR_PCT,
+            sweat_pct=self._sweat_pct,
+            sweat_clear_pct=self._sweat_clear_pct,
         )

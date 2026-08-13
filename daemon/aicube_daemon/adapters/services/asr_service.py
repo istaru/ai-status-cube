@@ -4,17 +4,15 @@ import subprocess
 import shutil
 from pathlib import Path
 
-from ... import config
 from ...use_cases.interfaces import SpeechRecognizer
 
 
 class WhisperCppRecognizer(SpeechRecognizer):
-    def __init__(self, command=None, model_path: Path = None,
-                 language: str = None, timeout_seconds: float = None):
-        self._command = command or config.WHISPER_CPP_COMMAND
-        self._model_path = Path(model_path or config.WHISPER_MODEL_PATH)
-        self._language = language or config.WHISPER_LANGUAGE
-        self._timeout_seconds = timeout_seconds or config.WHISPER_TIMEOUT_SECONDS
+    def __init__(self, command, model_path, language, timeout_seconds):
+        self._command = command
+        self._model_path = Path(model_path)
+        self._language = language
+        self._timeout_seconds = timeout_seconds
 
     def transcribe(self, audio_path: Path) -> str:
         if not self._model_path.exists():

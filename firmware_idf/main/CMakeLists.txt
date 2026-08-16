@@ -1,6 +1,6 @@
 # 方案 1：原固件 UI 源码原样搬入（阶段 1 = 显示链路，阶段 2 = 网络与数据）
 idf_component_register(
-    SRCS "main.cpp" "lvgl_setup.cpp" "ota_stub.cpp"
+    SRCS "main.cpp" "lvgl_setup.cpp" "ota.cpp"
          "state_frame_consumer.cpp" "state_frame_render_adapter.cpp"
          "temporary_browsing.cpp"
          "network/aicube_network.cpp" "network/wifi_provisioning.cpp"
@@ -20,7 +20,7 @@ idf_component_register(
          "fonts/lv_font_press_start_40.c"
     INCLUDE_DIRS "." "pages" "components" "fonts" "network" "voice"
     REQUIRES tft_espi lvgl espressif__arduino-esp32 nvs_flash esp_timer log
-             arduino-json micro_tflite
+             arduino-json micro_tflite app_update
 )
 # 原固件把 tft_setup.h 作为全局 -include：main.cpp 直接用 TFT_MOSI/TFT_SCLK/
 # PIN_BUTTON 等宏。这里与 tft_espi 组件保持一致，预包含同一份配置头。

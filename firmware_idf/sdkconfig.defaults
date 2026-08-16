@@ -7,6 +7,16 @@ CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 CONFIG_PARTITION_TABLE_OFFSET=0x8000
+# OTA 健康检查回滚：bootloader 双 OTA 分区 app0/app1 + otadata 已在 partitions.csv。
+# 原固件 Arduino 预编译 bootloader 已开该选项（回滚语义原样保留，P4 迁移）。
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+# bootloader DEBUG 日志：观察 otadata 的 PENDING_VERIFY/回滚决策，OTA 排障保留
+CONFIG_BOOTLOADER_LOG_LEVEL_DEBUG=y
+# mbedtls PSK：arduino-esp32 的 NetworkClientSecure 库（ssl_client.cpp）整个文件
+# 被 #if !MBEDTLS_KEY_EXCHANGE_SOME_PSK_ENABLED 包住，不启 PSK 则编成空目标，
+# HTTPClient→NetworkClientSecure 链接必然 undefined reference（P4 OTA 实测）。
+CONFIG_MBEDTLS_PSK_MODES=y
+CONFIG_MBEDTLS_KEY_EXCHANGE_PSK=y
 CONFIG_FREERTOS_HZ=1000
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 

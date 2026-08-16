@@ -164,6 +164,19 @@ FrameConsumeResult StateFrameConsumer::consume(const char *rawFrame) {
       chat.lines[i].fromUser = !strcmp(role, "user");
       chat.lines[i].text = limitedText(source["text"], 600, "chat.lines.text", result, log_);
     }
+    // 方案 A：从最新一条倒着找 assistant 行，拷给主循环做 TTS 触发比对
+    for (size_t i = chat.lineCount; i > 0; --i) {
+      const ChatLineFrame &line = chat.lines[i - 1];
+      if (line.fromUser) continue;
+      const size_t n = line.text.size < sizeof(result.newestAssistantText) - 1
+                           ? line.text.size
+                           : sizeof(result.newestAssistantText) - 1;
+      memcpy(result.newestAssistantText, line.text.data, n);
+      result.newestAssistantText[n] = '\0';
+      result.newestAssistantTextBytes = n;
+      result.hasNewestAssistantText = true;
+      break;
+    }
   }
 
   OverlayFrame overlay;

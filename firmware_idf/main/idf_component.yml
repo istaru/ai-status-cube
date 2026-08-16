@@ -1,3 +1,5 @@
 dependencies:
   # 方案 1：保留 Arduino 运行时作为 IDF 组件，原固件显示/网络/语音代码原样搬入
   espressif/arduino-esp32: "^3.3.0"
+  # P5：ESP-TTS 端侧合成。精确 pin 到 2.5.0，与 voice_data.lock.json 契约对齐
+  espressif/esp-sr: "2.5.0"

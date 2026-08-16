@@ -2,11 +2,13 @@
 
 #include <WiFi.h>
 #include <driver/i2s.h>
+#include <freertos/task.h>
 #include <math.h>
 #include <string.h>
 
 #include "network/aicube_network.h"
 #include "speaker_test_data.h"
+#include "tts/tts_playback_idf.h"
 #include "voice_prompt_data.h"
 
 namespace {
@@ -169,6 +171,16 @@ void VoiceAudioCapture::taskLoop() {
       busy_ = true;
       handleWake(true);
       busy_ = false;
+    } else if (ttsRequested_ && !busy_) {
+      // 回答播报优先于喇叭测试音；local 拷贝防主循环覆写 ttsText_ 撕裂
+      ttsRequested_ = false;
+      busy_ = true;
+      char local[sizeof(ttsText_)];
+      memcpy(local, ttsText_, sizeof(ttsText_));
+      playTts(local);
+      busy_ = false;
+      Serial.printf("[tts] stack_high_water=%u\n",
+                    static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
     } else if (speakerTestRequested_ && !busy_) {
       speakerTestRequested_ = false;
       busy_ = true;
@@ -216,6 +228,65 @@ bool VoiceAudioCapture::takeSpeakerTestFinished(bool &stopped) {
   speakerTestFinished_ = false;
   speakerTestStopped_ = false;
   return true;
+}
+
+bool VoiceAudioCapture::requestTts(const char *text) {
+  if (!text || !text[0]) {
+    Serial.println("[tts] 播报文本为空，拒绝");
+    return false;
+  }
+  if (strlen(text) >= sizeof(ttsText_)) {
+    Serial.println("[tts] 播报文本过长，拒绝");
+    return false;
+  }
+  if (ttsPlaying_) {
+    // 正在播旧回答：先停旧的，播完再播新的
+    ttsStopRequested_ = true;
+  }
+  snprintf(ttsText_, sizeof(ttsText_), "%s", text);
+  ttsRequested_ = true;
+  Serial.printf("[tts] 已投递播报文本（%u 字节）\n",
+                static_cast<unsigned>(strlen(text)));
+  return true;
+}
+
+void VoiceAudioCapture::stopTts() {
+  if (!ttsPlaying_ && !ttsRequested_) {
+    Serial.println("[tts] 当前没有正在播放或排队的合成语音");
+    return;
+  }
+  ttsRequested_ = false;
+  ttsStopRequested_ = true;
+  Serial.println("[tts] 已请求停止合成播报");
+}
+
+bool VoiceAudioCapture::takeTtsFinished(bool &stopped) {
+  if (!ttsFinished_) return false;
+  stopped = ttsStopped_;
+  ttsFinished_ = false;
+  ttsStopped_ = false;
+  return true;
+}
+
+void VoiceAudioCapture::playTts(const char *text) {
+  if (!speakerInstalled_) {
+    Serial.println("[tts] 功放未初始化，跳过合成播报");
+    ttsStopped_ = true;
+    ttsFinished_ = true;
+    return;
+  }
+  ttsPlaying_ = true;
+  ttsStopRequested_ = false;
+  bool stopped = false;
+  const esp_err_t error = tts_playback_run_fixed_text(
+      kSpeakerPort, &ttsStopRequested_, text, &stopped);
+  ttsPlaying_ = false;
+  ttsStopRequested_ = false;
+  ttsStopped_ = stopped;
+  ttsFinished_ = true;
+  if (error != ESP_OK && !stopped) {
+    Serial.printf("[tts] 合成播放出错：%s\n", esp_err_to_name(error));
+  }
 }
 
 void VoiceAudioCapture::listenForWake() {

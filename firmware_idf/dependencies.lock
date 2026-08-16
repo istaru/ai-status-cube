@@ -284,7 +284,7 @@ dependencies:
       require: private
       version: '>=5.0'
     source:
-      registry_url: https://components.espressif.com
+      registry_url: https://components.espressif.com/
       type: service
     version: 2.5.0
   espressif/esp-zboss-lib:
@@ -664,6 +664,7 @@ dependencies:
     version: 1.22.3
 direct_dependencies:
 - espressif/arduino-esp32
-manifest_hash: 96622c36c5e10460fa2c11ca435f4c6c7cf8015a7f831cbcc81ded340be8fdfa
+- espressif/esp-sr
+manifest_hash: 03a5ba8a4748e389c8d238c1ff0d57d05f96a498407786d606425141c580ee64
 target: esp32s3
 version: 2.0.0

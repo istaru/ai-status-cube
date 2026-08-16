@@ -18,6 +18,7 @@
 #include "pages/page_arbiter.h"
 #include "pages/page_ota.h"
 #include "pages/page_chat.h"
+#include "voice/chat_tts_trigger.h"
 #include "voice/voice_audio.h"
 
 #define ANY_DEMO (LEDBAR_DEMO || FACE_DEMO || OVERVIEW_DEMO || CHAT_DEMO || \
@@ -44,6 +45,7 @@ static uint8_t bootDateDay = 0;
 static bool otaPending = false;
 static OtaOffer otaPendingOffer;
 static VoiceAudioCapture voiceAudio;
+static ChatTtsTrigger chatTtsTrigger;
 
 // 收一帧并消费掉。setup() 的开机定格与 loop() 共用这一段：定格期间收到的首帧
 // 必须当场渲染进页面，幕布掀开时背后才是完整画面，不会闪一下空页。
@@ -61,6 +63,14 @@ static ConnectionPhase pumpFrame(uint32_t nowMs) {
 
   if (result.hasSpeakerTest) {
     if (voiceAudio.requestSpeakerTest(result.speakerTestId)) chatShowSpeakerTestStatus("喇叭测试准备中");
+  }
+
+  // 方案 A：比对最新 assistant 行，发现新的可播回答就投递给端侧 TTS。
+  // bootHolding 守卫：开机定格期间不触发，避免幕布下先出声。
+  if (!bootHolding && result.hasNewestAssistantText) {
+    if (chatTtsTrigger.update(result.newestAssistantText, result.newestAssistantTextBytes)) {
+      voiceAudio.requestTts(result.newestAssistantText);
+    }
   }
 
   automaticPage = result.automaticPage;
@@ -99,6 +109,8 @@ static bool bootShouldRelease() {
 static void serviceOta() {
   if (!otaPending) return;
   otaPending = false;
+  // 不要在每帧这里停合成播报：daemon 帧常驻 firmware 字段会让本函数每帧执行，
+  // 无条件 stopTts 会把刚排队的回答在下一帧取消。停播放到 uiHook（下载真正开始）里。
   otaOffer(otaPendingOffer);  // 要不要升由它自己判；真开下载时回调 uiHook 接管屏幕
 }
 
@@ -119,7 +131,8 @@ static void handleButtonEvent(ButtonEvent event) {
   switch (event) {
     case ButtonEvent::MuteRequested:
       voiceAudio.stopSpeakerTest();
-      Serial.println("[button] 已识别双击；请求停止喇叭测试");
+      voiceAudio.stopTts();
+      Serial.println("[button] 已识别双击；请求停止喇叭测试与合成播报");
       break;
     case ButtonEvent::ReconfigureRequested:
       Serial.println("[button] 已识别长按，进入重新配网");
@@ -167,7 +180,10 @@ void setup() {
   // 升级期间屏幕归 ota 管：它决定什么时候接管（下载一开始就接管，不等下一轮
   // loop）、什么时候刷新。切页放在钩子里而不是 loop 的轮询里，是因为下载整段
   // 阻塞在 otaOffer() 内，loop 那时根本转不到。
-  otaSetUiHook([]() { showPage(PG_OTA); otaPageUpdate(); lv_timer_handler(); });
+  otaSetUiHook([]() {
+    voiceAudio.stopTts();  // 下载真正开始时才停合成播报，下载期间喇叭别还响着
+    showPage(PG_OTA); otaPageUpdate(); lv_timer_handler();
+  });
 #endif
   uint32_t bootStartMs = millis();
   bootHolding = true;
@@ -199,6 +215,10 @@ void loop() {
   if (voiceAudio.takeSpeakerTestFinished(speakerTestStopped)) {
     chatShowSpeakerTestStatus(speakerTestStopped ? "喇叭测试已停止" : "喇叭测试播放完成");
   }
+  bool ttsStopped = false;
+  if (voiceAudio.takeTtsFinished(ttsStopped)) {
+    Serial.printf("[tts] 合成播放结束：%s\n", ttsStopped ? "已停止" : "播放完成");
+  }
   if (Serial.available()) {
     const char command = static_cast<char>(Serial.read());
     if (command == 'v' || command == 'V') voiceAudio.requestCapture();
@@ -220,7 +240,7 @@ void loop() {
         : automaticPage == PG_CHAT ? BrowseInterrupt::Chat : BrowseInterrupt::None;
     display = temporaryBrowsing.update({
         nowMs, digitalRead(PIN_BUTTON) == LOW, automaticPage, interrupt,
-        voiceAudio.speakerTestPlaying()});
+        voiceAudio.speakerTestPlaying() || voiceAudio.ttsPlaying()});
     handleButtonEvent(display.event);
   }
 

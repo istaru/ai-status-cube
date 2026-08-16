@@ -28,6 +28,11 @@ struct FrameConsumeResult {
   OtaOffer firmware;
   bool hasSpeakerTest = false;
   char speakerTestId[48] = {};
+  // 方案 A：最新一条 assistant 回答文本（供主循环判定是否触发端侧 TTS 合成）。
+  // TextView 只在 consume() 同步回调内有效，这里当场拷贝走。
+  bool hasNewestAssistantText = false;
+  char newestAssistantText[640] = {};
+  size_t newestAssistantTextBytes = 0;
 };
 
 class StateFrameRenderer {

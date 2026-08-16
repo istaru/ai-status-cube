@@ -18,6 +18,13 @@ class VoiceAudioCapture {
   bool speakerTestPlaying() const { return speakerTestPlaying_; }
   bool takeSpeakerTestFinished(bool &stopped);
 
+  // 端侧语音合成（回答文本播报）。requestTts 在播放中调用会打断旧文本、播完播新的；
+  // stopTts 用于双击静音（取消排队 + 停止正在播的）。
+  bool requestTts(const char *text);
+  void stopTts();
+  bool ttsPlaying() const { return ttsPlaying_; }
+  bool takeTtsFinished(bool &stopped);
+
   // 由主循环消费，避免语音任务直接操作 LVGL。
   bool takeWakeEvent();
 
@@ -27,6 +34,7 @@ class VoiceAudioCapture {
   void handleWake(bool forced);
   void playWakePrompt();
   void playSpeakerTest();
+  void playTts(const char *text);
   void captureAndUpload();
   void listenForWake();
   // 返回实际录到的帧数；静音 700ms 提前收尾，满 8 秒强制截断，读取失败返回 0。
@@ -42,6 +50,12 @@ class VoiceAudioCapture {
   volatile bool speakerTestPlaying_ = false;
   volatile bool speakerTestFinished_ = false;
   volatile bool speakerTestStopped_ = false;
+  volatile bool ttsRequested_ = false;
+  volatile bool ttsStopRequested_ = false;
+  volatile bool ttsPlaying_ = false;
+  volatile bool ttsFinished_ = false;
+  volatile bool ttsStopped_ = false;
+  char ttsText_[640] = {};
   volatile bool wakeEvent_ = false;
   bool micInstalled_ = false;
   bool speakerInstalled_ = false;

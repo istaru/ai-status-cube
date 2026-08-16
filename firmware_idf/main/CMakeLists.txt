@@ -6,6 +6,8 @@ idf_component_register(
          "network/aicube_network.cpp" "network/wifi_provisioning.cpp"
          "network/connection_lifecycle.cpp" "network/latest_frame_buffer.cpp"
          "voice/voice_audio.cpp"
+         "voice/chat_tts_trigger.cpp"
+         "voice/tts/tts_playback_idf.c" "voice/tts/playback_session.c"
          "voice/voice_wake_model.cpp" "voice/voice_wake_gate.cpp"
          "voice/voice_feature_stride.cpp"
          "pages/page_arbiter.cpp" "pages/page_chat.cpp" "pages/page_ota.cpp"
@@ -18,9 +20,10 @@ idf_component_register(
          "fonts/lv_font_press_start_8.c" "fonts/lv_font_press_start_12.c"
          "fonts/lv_font_press_start_16.c" "fonts/lv_font_press_start_20.c"
          "fonts/lv_font_press_start_40.c"
-    INCLUDE_DIRS "." "pages" "components" "fonts" "network" "voice"
+    INCLUDE_DIRS "." "pages" "components" "fonts" "network" "voice" "voice/tts"
     REQUIRES tft_espi lvgl espressif__arduino-esp32 nvs_flash esp_timer log
-             arduino-json micro_tflite app_update
+             arduino-json micro_tflite app_update driver mbedtls spi_flash
+             esp_partition espressif__esp-sr
 )
 # 原固件把 tft_setup.h 作为全局 -include：main.cpp 直接用 TFT_MOSI/TFT_SCLK/
 # PIN_BUTTON 等宏。这里与 tft_espi 组件保持一致，预包含同一份配置头。

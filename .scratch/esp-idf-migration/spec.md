@@ -4,6 +4,10 @@ Status: ready-for-agent
 Type: migration  
 决策依据：ADR-0008（ESP-TTS 先行独立 IDF-POC）、POC 验收判定（通过，可进入迁移规格）、用户决策（先提交现状 → 本地分支 → 方案 2 深度原生）
 
+## 迁移进度
+
+- **P1 显示点亮（2026-08-16，构建通过，待真机验收）**：commit `08b1c02`（分支 esp-idf-migration）。esp_lcd SPI 驱动 ST7789（SPI3/20MHz/BGR/MX|MV/INVON/无 CGRAM offset，逐项对照 TFT_eSPI 源码验证）；ledc 背光 GPIO14（5kHz/8bit，init 即点亮）。LVGL 8.4 作 IDF 组件（`lvgl/lvgl:^8.4.0`），flush→`esp_lcd_panel_draw_bitmap`，tick→esp_timer 1ms，整屏 320×240 PSRAM 缓冲。`LV_COLOR_16_SWAP=1`：draw buffer 内存顺序即面板 big-endian 线序（RAMCTRL 默认 big-endian 对齐），flush 不逐像素交换；`lv565()` 在 colors.h 执行 `__builtin_bswap16`。UI 树全量移植（pages/components/fonts），String→std::string（text_view_string.h 为总闸），新增 custom_fonts.h 承接原 lv_conf 的 LV_FONT_CUSTOM_DECLARE（思源黑体/像素字体），ota.h 为 P1 存根。构建产物 `yoy_aicube_idf.bin` 1.19MB，6MB app0 分区余 80%。**待用户刷写真机验收：屏幕点亮、开机动画、等待页渲染。**
+
 ## Problem Statement
 
 YOY（佑伊）当前真机固件（`firmware/`，Arduino/pioarduino 主导）已具备配网、状态帧渲染、唤醒词、录音上行与 OTA 能力，但 POC 已证明端侧 ESP-TTS 是摆件回答播报的既定方向，乐鑫没有为 Arduino 组合提供 ESP-TTS 的官方直接接入路径，POC 也只验证了播放 seam 而非整机链路。

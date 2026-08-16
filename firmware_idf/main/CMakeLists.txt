@@ -5,7 +5,7 @@ idf_component_register(
          "temporary_browsing.cpp"
          "network/aicube_network.cpp" "network/wifi_provisioning.cpp"
          "network/connection_lifecycle.cpp" "network/latest_frame_buffer.cpp"
-         "voice/voice_audio_stub.cpp"
+         "voice/voice_audio.cpp"
          "pages/page_arbiter.cpp" "pages/page_chat.cpp" "pages/page_ota.cpp"
          "pages/page_overview.cpp" "pages/page_saver.cpp"
          "components/boot.cpp" "components/cnfont.cpp" "components/face.cpp"

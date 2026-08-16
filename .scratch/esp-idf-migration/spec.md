@@ -1,0 +1,72 @@
+# aicube 主固件 ESP-IDF 深度原生迁移规格
+
+Status: ready-for-agent  
+Type: migration  
+决策依据：ADR-0008（ESP-TTS 先行独立 IDF-POC）、POC 验收判定（通过，可进入迁移规格）、用户决策（先提交现状 → 本地分支 → 方案 2 深度原生）
+
+## Problem Statement
+
+YOY（佑伊）当前真机固件（`firmware/`，Arduino/pioarduino 主导）已具备配网、状态帧渲染、唤醒词、录音上行与 OTA 能力，但 POC 已证明端侧 ESP-TTS 是摆件回答播报的既定方向，乐鑫没有为 Arduino 组合提供 ESP-TTS 的官方直接接入路径，POC 也只验证了播放 seam 而非整机链路。
+
+主固件必须迁移到原生 ESP-IDF 形态，使回答文本能在摆件端经 ESP-TTS 合成并经既有 I2S1/MAX98357A 硬件通路播出，同时不改变采集器（Daemon）看到的任何对外契约、不改变已验证的硬件接线、不引入 ESP-ADF 或 WakeNet 替换。
+
+## Solution
+
+在平行目录 `firmware_idf/` 建立纯原生 ESP-IDF 5.5.4 工程（**无 Arduino 运行时**），以模块对等、协议不变、验证保真的方式重写主固件，并接入 POC 已验证的 `tts_playback_idf` 播放 seam。迁移期间 `firmware/`（main 分支）保持可回刷，两条构建互不污染。
+
+迁移按阶段推进，每个阶段结束有真机验收点；不可变契约（端口、协议、引脚、唤醒词、分区命名空间）在迁移中不得改动。
+
+## User Stories
+
+1. 作为 YOY 使用者，我希望回答文本在摆件端本地合成为语音并经现有喇叭清晰播出，以兑现 POC 后的端侧 TTS 方向。
+2. 作为 YOY 使用者，我希望迁移后配网、唤醒、录音上行、状态帧渲染、OTA 行为与迁移前对等，以避免一次迁移造成多项体验回退。
+3. 作为 YOY 使用者，我希望能通过 GPIO18 停止正在播放的播报，以保持既有打断语义。
+4. 作为采集器开发者，我希望 TCP 8462 状态帧、UDP 8464 发现、HTTP 8463 /audio、HTTP 8465 OTA 的端口与协议完全不变，以保持 daemon 侧零改动。
+5. 作为 UI 开发者，我希望对话字幕页、聆听/思考/回答三态、页面仲裁与开机动画逐页对等，以将迁移与 UI 回归分开验收。
+6. 作为固件开发者，我希望迁移为纯原生 ESP-IDF（无 Arduino 运行时），以消除 Arduino 组合对 ESP-TTS/ESP-SR 接入的阻碍并缩小体积。
+7. 作为固件开发者，我希望唤醒词保留 MicroTFLite 流式模型，以维持已验证的误唤醒与延迟特征（ESP-SR 无「你好佑伊」模型）。
+8. 作为固件开发者，我希望语音链路（麦克风采集、录音截断、chunked 上行、提示音、喇叭测试音）模块对等迁移，以复用已验证的行为语义。
+9. 作为固件开发者，我希望 ESP-TTS 集成复用 POC 的播放 seam 契约（STARTED/FIRST_PCM/COMPLETED/STOPPED/ERROR 日志与 voice_data 分区 mmap），以把已验证的音频路径原样带入生产。
+10. 作为固件开发者，我希望 OTA 的 SHA256 内容寻址、健康检查、回滚与黑名单语义原样保留，以保证升级安全不因迁移回退。
+11. 作为验收人员，我希望每个迁移阶段有明确真机验收点，最终有全功能回归与回刷路径，以审计迁移是否真正对等。
+12. 作为后续实现代理，我希望迁移规格记录各模块的原生实现方式与保留移植清单，以免在重写与移植之间重复劳动或丢失语义。
+
+## Implementation Decisions
+
+1. **深度原生，无 Arduino。** `firmware_idf/` 不使用 Arduino runtime。UI 用 `esp_lcd` SPI 驱动 ST7789 + LVGL 8.4 组件，背光用 `ledc`；网络用 `esp_wifi`/`esp_netif` + lwip BSD socket；配网门户用 `esp_http_server` + 全域名 DNS 劫持；语音用 `i2s_std`；录音上行与 OTA 用 `esp_http_client`；OTA 用 `esp_ota_ops`；持久化用 nvs API；字符串用 `std::string` 替换约 40 处 Arduino `String`。
+2. **不可变契约。** 端口 8462（TCP 状态帧，`\n` 分隔 JSON 行，≤8192 字节）/8463（HTTP /audio，chunked，`audio/pcm` 16kHz 单声道 16bit，201 语义）/8464（UDP 发现，魔数 `AICUBE1`）/8465（OTA /firmware.bin + /device）。OTA SHA256 内容寻址、120s 健康检查、同 SHA 2 次入黑名单；NVS 命名空间 `aicube`（WiFi）与 `aicube-ota`（OTA）不变。迁移不改任何协议语义。
+3. **硬件引脚固定。** ST7789 SPI3（MOSI=11 SCLK=12 CS=10 DC=8 RST=9 BL=14，BGR，320×240，20MHz）、麦克风 I2S0（SCK=4 WS=5 SD=6，16kHz 32bit `>>11`）、功放 I2S1（BCLK=15 LRC=16 DIN=17，MAX98357A，16bit 立体声 mono 复制）、按钮 GPIO18（轮询）。POC 与固件都验证过的值原样带入。
+4. **保留移植模块（逻辑不动）。** `state_frame_consumer.*`、`connection_lifecycle.*`（4 相状态机、30s 沉默断连、1/2/4/8s 退避）、`latest_frame_buffer.*`、`page_arbiter.*`、`temporary_browsing.*`（GPIO18 按键状态机）、`voice_wake_model.*`（MicroTFLite 组件化，`ps_malloc`→`heap_caps_malloc`，`PROGMEM`→普通 rodata，arena 32KB）、`voice_wake_gate.*`、`voice_feature_stride.*`、`pages/`、`components/`、`fonts/`、`ota_offer.h`。去掉 Arduino.h/String 依赖。
+5. **原生重写模块。** `network.cpp`（esp_wifi/esp_netif/socket）、`wifi_provisioning.cpp`（http_server/DNS 门户）、`ota.cpp`（esp_ota/esp_http_client/nvs）、`voice_audio.cpp`（i2s_std/上传/TTS 播放）、`lvgl_setup.cpp`（esp_lcd/ledc）、`main.cpp`→`app_main`。LVGL 作 IDF 组件，flush 走 `esp_lcd_panel_draw_bitmap`，tick 走 `esp_timer`，draw buffer 优先 PSRAM。
+6. **播放 seam 复用 POC 契约。** `tts_playback_idf.*`、`playback_session.*` 从 POC 原样携带；voice_data 分区 `data,fat` mmap + SHA-256 校验（`tools/verify_voice_data.py` + voice_data 锁）。chat 回答文本（状态帧 `chat.lines` 的 assistant 文本）→ `esp_tts_parse_chinese` → `esp_tts_stream_play` 分块 → mono→stereo → I2S1。日志满足 STARTED/FIRST_PCM/COMPLETED/STOPPED/ERROR 契约（POC 参考 FIRST_PCM 38ms）。
+7. **组件锁定。** ESP-IDF 5.5.4、ESP-SR 精确 `2.5.0`（`main/idf_component.yml`）、LVGL 8.4、ArduinoJson 7 兼容解析层；不得浮动版本范围。I2S API 选择 IDF 5.5.4 支持的实现并在构建记录中固定。
+8. **分区重排。** `firmware_idf/partitions.csv`：nvs（0x9000, 0x5000）、otadata（0xe000, 0x2000）、app0/app1 双 OTA（各 6MB，0x10000/0x610000）、voice_data（data,fat，0xc10000, 0x3e0000 ≈3968KiB，容纳 2,938,039B xiaole 语音集）、coredump（0xff0000, 0x10000）。删除 unused 的 spiffs。各 app 槽体积以真实二进制核验。
+9. **日志与资源。** 每个源模块定义大写 `TAG`；业务方法入口记录入口日志、正常返回信息级、非正常早退警告级、异常错误级并只在最接近故障处记录一次完整堆栈。`Serial`→`ESP_LOGI`。阶段验收记录 Flash/内部 RAM/PSRAM/最大连续块等资源。
+10. **构建与刷写。** `firmware_idf/` 独立于 PlatformIO 环境，不被 `pio run` 收录。真机刷写始终由用户执行，命令 `idf.py -p /dev/cu.usbmodem* flash`；回刷 main 分支 `aicube` 随时可做。
+11. **迁移门槛。** 每个阶段真机验收通过才进入下一阶段；任一阶段判定失败即停在该阶段，不越过验收继续堆代码。最终以全功能回归 + host 测试全绿收尾。
+
+## Testing Decisions
+
+1. 每个迁移阶段有独立真机验收点：阶段 1 屏幕点亮与开机动画/页面渲染；阶段 2 配网、发现 daemon、状态帧实时渲染；阶段 3 唤醒词触发录音、提示音可闻、/audio 返回 201；阶段 4 daemon publish 新版升级成功、健康站稳、失败回滚不回归；阶段 5 回答文本端侧出声、日志满足播放契约；阶段 6 全功能回归。
+2. host 测试在主机侧全绿：原 7 个（connection_lifecycle、latest_frame_buffer、page_arbiter、state_frame_consumer、temporary_browsing、voice_feature_stride、voice_wake_gate）+ POC `test_playback_session`。硬件 API、I2S 实际写入与 ESP-TTS 库不进 host 测试。
+3. 构建验收在原生 ESP-IDF 5.5.4 工作目录内可重复完成，输出组件锁定、分区布局与应用体积记录；`firmware/` 的 PlatformIO 构建仍必须独立成功，证明两条构建不互相污染。
+4. 协议回归：用 daemon 现有客户端观测 8462/8464/8465 行为与迁移前一致；/audio 的请求头与 201 语义逐字节核对。
+5. 回退验收由用户刷回 main 分支 `aicube` 与原分区后执行：既有配网、唤醒、提示音、喇叭诊断音仍可播放；不要求迁移前后固件双向共存。
+6. 最终回归覆盖：配网、唤醒词、录音上行、状态帧渲染、打断播放、OTA 升级与回滚、端侧 TTS 出声；以及逐页视觉/交互与原固件对比。
+
+## Out of Scope
+
+- 引入 ESP-ADF pipeline、网络音频或媒体解码；
+- 以 ESP-SR WakeNet/AFE 替换 MicroTFLite 唤醒词（ESP-SR 无「你好佑伊」模型）；
+- 配网页面重做、daemon 侧改动、新增对外端口或协议；
+- 改变已验证的硬件接线、采样率或 MAX98357A 输出路径；
+- 小智 AI 迁移或任何第三方固件集成；
+- 保留 Arduino 运行时作为 component（方案 1 不在本期执行）。
+
+## Further Notes
+
+- 迁移工程量分六个阶段执行；阶段 1（显示点亮）预计半天以内，阶段 5（ESP-TTS 接入）为最核心工作量，各阶段真机刷写与听音/目视验收由用户另行操作。
+- MAX98357A VIN 必须接 3V3，喇叭两端只能接 SPK+ / SPK-，不得接摆件 GND。
+- I2S1 沿用既有 mono→stereo 复制；ESP32-S3 的 DMA descriptor 必须驻留内部 RAM，I2S payload 是否可用 PSRAM 以实测决定。
+- 语音集与应用 XIP 会竞争 Flash mmap 窗口；voice_data 分区大小按真实 xiaole 语音集加余量配置，映射结果记录在验收日志。
+- 本规格落实 ADR-0008 与用户「方案 2 深度原生」决策，不改变 ADR-0001 采集器→摆件局域网直推、ADR-0004 ESP32-S3-N16R8 硬件基线、ADR-0006/0007 全量端侧 TTS 方向。

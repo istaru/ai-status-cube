@@ -22,6 +22,14 @@
 - **Windows 环境不做验证**：只负责写代码、改文档，不要在本机跑构建、测试或
   真机烧录。
 
+## 当前语音接入决策
+
+- **独立 ESP-TTS POC**：一次性的原生 ESP-IDF 5.5.4 验证工程，使用最小 factory
+  App 与 `voice_data` 分区。固定中文文本→PCM→I2S1/MAX98357A 的真机播放已通过；GPIO18
+  停止设计已实现但当前样机未接入实体按钮，停止验收与 `aicube` 回刷仍待完成。它不修改当前
+  Arduino/pioarduino 主固件、生产分区或 MicroTFLite 唤醒链路；详见
+  `docs/adr/0008-ESP-TTS先行独立IDF-POC.md`。
+
 ## UI 预览同步（重要，每次都要做）
 
 只要改动涉及摆件 UI 的排版、配色、文案、交互，**必须先改

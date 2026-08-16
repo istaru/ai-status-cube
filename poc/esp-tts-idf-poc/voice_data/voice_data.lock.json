@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "component": "espressif/esp-sr",
+  "component_version": "2.5.0",
+  "voice_set": "xiaole",
+  "source_file": "esp_tts_voice_data_xiaole.dat",
+  "size_bytes": 2938039,
+  "sha256": "e4aaadc1566b984e3ffc47f654ff52ed3fb8f5af420ffb187bd8a8741706d382",
+  "partition": {
+    "label": "voice_data",
+    "type": "data",
+    "subtype": "fat",
+    "size_bytes": 3985408
+  }
+}

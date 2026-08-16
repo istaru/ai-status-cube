@@ -85,7 +85,7 @@ MAX98357A 的 VIN 当前必须接 3V3；喇叭两根线均不得接主板 GND。
 
 - `firmware` 中的 ESP-TTS 组件、语音集分区、文本到 PCM 抽象和播放缓冲；
 - `daemon` 中回答文本下行、DeepSeek 自由对话和本地意图分发的联调；
-- `firmware/hwtest/` 下 ESP-TTS、ESP-Skainet 和必要的 ESP-ADF 独立验证环境；
+- `firmware/hwtest/` 下 ESP-TTS、ESP-Skainet（含 LW-AFE 回声消除对照）和必要的 ESP-ADF 独立验证环境；
 - LVGL 对话页的聆听、思考、回答状态联动回归；
 - 构建、主机端测试、真机日志和音频验收记录；
 - WLED、ESPHome、MicroPython 等外围项目的引入条件和排除边界。
@@ -93,6 +93,12 @@ MAX98357A 的 VIN 当前必须接 3V3；喇叭两根线均不得接主板 GND。
 ### 3.3 不在本期范围内
 
 - 直接迁移小智 AI 完整固件或其特定开发板配置；
+  - **与已拍板决策冲突**：调研文档（`docs/调研/调研-ESP32-S3开源项目对比.md`）因小智 AI
+    具备"MCP 设备控制"且明确支持 S3，将其列为第一优先。但 ADR-0006（08-06 已拍板）
+    明确语音链路自研、不依赖任何整体语音固件框架；且小智为原生 ESP-IDF 6.0.2 工程、
+    显示层非 LVGL、板级 GPIO/codec（BOX-3 / CoreS3 系列）与本站自研 I2S0/I2S1 +
+    MAX98357A + ST7789 冲突，也不兼容双分区 OTA + ESP-TTS 语音集分区。**故不采纳小智
+    主固件，只借鉴其 MCP 设备控制抽象的思路**（见 4.3 之前的 4.2 设计，不引入其协议）。
 - 用 ESP-BOX 工程替换当前 YOY 固件；
 - 用 ESPHome、MicroPython 或 Tasmota 替换 daemon 或主固件；
 - 通用音乐播放器；当前只保留“播放音乐”固定喇叭诊断音；
@@ -159,7 +165,9 @@ ESP-Skainet 作为 P1 验证项，不先替换当前 MicroTFLite 自训“你好
 2. 先只接入 MS4030 的 I2S0 采样和 AFE，确认采样格式、通道、帧长和任务运行情况。
 3. 再单独验证 WakeNet，记录唤醒延迟、模型内存、PSRAM 使用量和串口诊断数据。
 4. 如 WakeNet 可用，再验证 MultiNet 的固定中文命令，不将其扩展为自由对话替代方案。
-5. 在有稳定播放参考信号后，再验证 AEC；没有有效参考信号时不得宣称 AEC 已完成。
+5. 在有稳定播放参考信号后，再验证 AEC（优先验证 ESP-Skainet 的 **LW-AFE 轻量回声消除**——
+   这是 ESP32-S3 官方推荐、且当前 MicroTFLite 链路缺失的能力，能补 V5' 播放时回声/误唤醒
+   短板）；没有有效参考信号时不得宣称 AEC 已完成。
 6. 与当前 MicroTFLite 链路进行同一环境下的误唤醒、噪声和资源占用对比。
 
 #### 4.3.2 接入边界
@@ -222,6 +230,7 @@ LVGL 是 P0 现有基础，不进行替换或重新迁移。实施内容只包�
 | 项目 | 本期动作 | 触发引入条件 |
 |---|---|---|
 | ESP-BOX | 阅读 HMI、AIoT 和语音显示示例，整理架构参考 | 不作为当前固件基线 |
+| 小智 AI | 仅借鉴其 MCP 设备控制/意图抽象的思路，整理参考；不迁移主固件 | 见 3.3 冲突标注；不引入其协议或板级配置 |
 | WLED | 保留灯效、JSON/HTTP/MQTT 联动方案 | 增加 WS2812B 灯环、灯带或矩阵后再建立独立灯控链路 |
 | ESPHome | 参考 voice assistant streaming 或 microWakeWord 资料 | 需要 Home Assistant 外设节点时再使用 |
 | MicroPython | 用于 GPIO、传感器和协议原型 | 不进入实时音频和 LVGL 主固件 |

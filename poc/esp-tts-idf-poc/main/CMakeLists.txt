@@ -1,0 +1,15 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "playback_session.c"
+        "tts_playback_idf.c"
+    INCLUDE_DIRS
+        "."
+    REQUIRES
+        driver
+        esp_partition
+        esp_timer
+        mbedtls
+        spi_flash
+        espressif__esp-sr
+)

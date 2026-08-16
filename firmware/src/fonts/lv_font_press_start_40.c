@@ -283,7 +283,7 @@ static LV_ATTRIBUTE_LARGE_CONST const uint8_t glyph_bitmap[] = {
 static const lv_font_fmt_txt_glyph_dsc_t glyph_dsc[] = {
     {.bitmap_index = 0, .adv_w = 0, .box_w = 0, .box_h = 0, .ofs_x = 0, .ofs_y = 0} /* id = 0 reserved */,
     {.bitmap_index = 0, .adv_w = 640, .box_w = 35, .box_h = 35, .ofs_x = 0, .ofs_y = 5},
-    {.bitmap_index = 307, .adv_w = 640, .box_w = 35, .box_h = 35, .ofs_x = 0, .ofs_y = 5},
+    {.bitmap_index = 307, .adv_w = 640, .box_w = 35, .box_h = 35, .ofs_x = 2, .ofs_y = 5},
     {.bitmap_index = 614, .adv_w = 640, .box_w = 30, .box_h = 35, .ofs_x = 5, .ofs_y = 5},
     {.bitmap_index = 877, .adv_w = 640, .box_w = 35, .box_h = 25, .ofs_x = 0, .ofs_y = 5},
     {.bitmap_index = 1096, .adv_w = 640, .box_w = 35, .box_h = 25, .ofs_x = 0, .ofs_y = 5},

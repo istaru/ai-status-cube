@@ -1,3 +1,3 @@
 dependencies:
-  lvgl/lvgl:
-    version: "^8.4.0"
+  # 方案 1：保留 Arduino 运行时作为 IDF 组件，原固件显示/网络/语音代码原样搬入
+  espressif/arduino-esp32: "^3.3.0"

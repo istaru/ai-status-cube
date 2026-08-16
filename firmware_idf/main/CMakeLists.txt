@@ -1,34 +1,25 @@
+# 方案 1：原固件 UI 源码原样搬入（阶段 1 = 显示链路，阶段 2 = 网络与数据）
 idf_component_register(
-    SRCS
-        "main.cpp"
-        "display.cpp"
-        "ui/lvgl_setup.cpp"
-        "ui/state_frame_render_adapter.cpp"
-        "ui/components/boot.cpp"
-        "ui/components/cnfont.cpp"
-        "ui/components/face.cpp"
-        "ui/components/font_fallback.cpp"
-        "ui/components/footer.cpp"
-        "ui/components/led_bar.cpp"
-        "ui/components/overlays.cpp"
-        "ui/components/status_header.cpp"
-        "ui/components/weather_header.cpp"
-        "ui/pages/page_arbiter.cpp"
-        "ui/pages/page_chat.cpp"
-        "ui/pages/page_overview.cpp"
-        "ui/pages/page_ota.cpp"
-        "ui/pages/page_saver.cpp"
-        "ui/fonts/lv_font_noto_sc_12.c"
-        "ui/fonts/lv_font_noto_sc_14.c"
-        "ui/fonts/lv_font_press_start_8.c"
-        "ui/fonts/lv_font_press_start_12.c"
-        "ui/fonts/lv_font_press_start_16.c"
-        "ui/fonts/lv_font_press_start_20.c"
-        "ui/fonts/lv_font_press_start_40.c"
-    INCLUDE_DIRS "." "ui" "ui/components" "ui/pages" "ui/fonts"
-    REQUIRES driver esp_lcd esp_timer nvs_flash lvgl heap log
+    SRCS "main.cpp" "lvgl_setup.cpp" "ota_stub.cpp"
+         "state_frame_consumer.cpp" "state_frame_render_adapter.cpp"
+         "temporary_browsing.cpp"
+         "network/aicube_network.cpp" "network/wifi_provisioning.cpp"
+         "network/connection_lifecycle.cpp" "network/latest_frame_buffer.cpp"
+         "voice/voice_audio_stub.cpp"
+         "pages/page_arbiter.cpp" "pages/page_chat.cpp" "pages/page_ota.cpp"
+         "pages/page_overview.cpp" "pages/page_saver.cpp"
+         "components/boot.cpp" "components/cnfont.cpp" "components/face.cpp"
+         "components/font_fallback.cpp" "components/footer.cpp"
+         "components/led_bar.cpp" "components/overlays.cpp"
+         "components/status_header.cpp" "components/weather_header.cpp"
+         "fonts/lv_font_noto_sc_12.c" "fonts/lv_font_noto_sc_14.c"
+         "fonts/lv_font_press_start_8.c" "fonts/lv_font_press_start_12.c"
+         "fonts/lv_font_press_start_16.c" "fonts/lv_font_press_start_20.c"
+         "fonts/lv_font_press_start_40.c"
+    INCLUDE_DIRS "." "pages" "components" "fonts" "network" "voice"
+    REQUIRES tft_espi lvgl espressif__arduino-esp32 nvs_flash esp_timer log
+             arduino-json
 )
-
-# 生成的字体 .c 用 #ifdef LV_LVGL_H_INCLUDE_SIMPLE 决定 include "lvgl.h" 还是
-# "lvgl/lvgl.h"；main 组件只暴露 lvgl 组件根 include，必须走简单路径
-target_compile_definitions(${COMPONENT_LIB} PRIVATE LV_LVGL_H_INCLUDE_SIMPLE=1)
+# 原固件把 tft_setup.h 作为全局 -include：main.cpp 直接用 TFT_MOSI/TFT_SCLK/
+# PIN_BUTTON 等宏。这里与 tft_espi 组件保持一致，预包含同一份配置头。
+target_compile_options(${COMPONENT_LIB} PRIVATE "-include${COMPONENT_DIR}/../components/tft_espi/include/tft_setup.h")

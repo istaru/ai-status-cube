@@ -26,3 +26,10 @@ CONFIG_LV_USE_CANVAS=y
 CONFIG_LV_USE_LABEL=y
 CONFIG_LV_USE_LINE=y
 CONFIG_LV_USE_BAR=y
+
+# TFT_eSPI：关闭 IDF Kconfig 路径，配置全部来自 tft_setup.h（对齐原固件 Arduino 行为）
+# CONFIG_TFT_eSPI_ESPIDF is not set
+
+# app_main 里 setup/loop 直接跑在 IDF main 任务（未启用 CONFIG_AUTOSTART_ARDUINO）。
+# 原固件 loop 跑在 8192 栈的 loopTask；main 默认仅 3584，JSON 解析+LVGL 渲染会爆栈。
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384

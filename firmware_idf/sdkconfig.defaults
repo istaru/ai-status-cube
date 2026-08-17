@@ -18,6 +18,11 @@ CONFIG_BOOTLOADER_LOG_LEVEL_DEBUG=y
 CONFIG_MBEDTLS_PSK_MODES=y
 CONFIG_MBEDTLS_KEY_EXCHANGE_PSK=y
 CONFIG_FREERTOS_HZ=1000
+# TTS 播放：voice-audio 任务（优先级 1）解码 AMR-WB（get_amr_wb_bits 逐位解析）是纯 CPU
+# 密集段，播放期间连续占死 CPU 0，IDLE0（优先级 0）饿死 >5s 触发 task_wdt（P6 回归发现，
+# backtrace 定位在 esp_tts_stream_amr→amrwb_decoder_run）。播放优先于 idle 是设计使然，且
+# TTS 播放一次性几十秒、播完即恢复；关闭 CPU0 IDLE 检查，保留 CPU1 与全部任务 watchdog。
+# CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0 is not set
 CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 
 # --- LVGL 8.4（managed component，LV_CONF_SKIP 由 Kconfig 生成 lv_conf.h） ---

@@ -96,7 +96,7 @@ class TestAnimationInputs(unittest.TestCase):
     def test_慢客户端发送时不持有客户端列表锁(self):
         server = TcpPushServer(encode=lambda frame: b"frame", port=0)
         client = FakeClient(server._lock)
-        server._clients.append(client)
+        server._clients.append((client, ("127.0.0.1", 1234)))
 
         server.broadcast({"type": "state"})
 
@@ -106,11 +106,11 @@ class TestAnimationInputs(unittest.TestCase):
     def test_断开的客户端从列表移除(self):
         server = TcpPushServer(encode=lambda frame: b"frame", port=0)
         client = FakeClient(server._lock, fail=True)
-        server._clients.append(client)
+        server._clients.append((client, ("127.0.0.1", 1234)))
 
         server.broadcast({"type": "state"})
 
-        self.assertNotIn(client, server._clients)
+        self.assertTrue(all(c is not client for c, _ in server._clients))
         self.assertTrue(client.closed)
 
     def test_主循环按目标时刻睡眠_不叠加采集耗时(self):

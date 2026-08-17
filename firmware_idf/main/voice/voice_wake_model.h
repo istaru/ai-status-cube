@@ -17,6 +17,13 @@ class VoiceWakeModel {
   uint8_t lastProbability() const { return lastProbability_; }
   uint8_t probabilityCutoff() const;
 
+  // 诊断：最近一帧前端特征能量（40 通道原始输出之和）。说话时若 rms 正常而
+  // 该值长期为 0，说明前端/噪声抑制把信号压掉了；若该值正常而 probability
+  // 上不去，则是流式模型状态漂移。msSinceReset 用于观察状态老化时长。
+  uint32_t lastFeatureEnergy() const;
+  uint32_t resetCount() const;
+  uint32_t msSinceReset() const;
+
  private:
   WakeDetectionGate gate_;
   bool ready_ = false;

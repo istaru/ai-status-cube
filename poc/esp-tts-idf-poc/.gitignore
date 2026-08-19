@@ -1,5 +1,0 @@
-# 原生 ESP-IDF 生成物；锁文件与语音集元数据必须提交。
-build/
-managed_components/
-sdkconfig
-sdkconfig.old

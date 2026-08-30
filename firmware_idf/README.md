@@ -6,5 +6,8 @@
 - `components/`：通过组件管理或本地 source 引入 LVGL、TFT_eSPI、micro_tflite 等依赖。
 - `partitions.csv`：生产形态双 OTA 分区，加上 `voice_data` 与 coredump。
 - `sdkconfig.defaults`：保存 IDF 构建配置与迁移期兼容选项。
+- `tools/`：构建期脚本。`gen_portal_page.py` 由 `main/CMakeLists.txt` 在每次编译前调用，把
+  `web/portal_preview.html` 生成为 `build/esp-idf/main/generated/portal_page.h`；源码树里没有这份
+  头文件的副本，改配网页只改预览页。
 
 它不是 PlatformIO 工程；验证与烧录约定见根目录 `CLAUDE.md`。

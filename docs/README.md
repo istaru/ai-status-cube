@@ -78,7 +78,7 @@ YOY（佑伊）AI 状态摆件的全部文档导航。按用途分类，找文�
 排版、配色、动画节拍、交互的定稿基准；固件照此实现，效果验收看真机。
 
 - [cube_preview.html](../web/cube_preview.html) — 摆件各页面预览（浏览器直接打开）；被根目录 `CLAUDE.md` 最高约定与十余处固件注释引用
-- [portal_preview.html](../web/portal_preview.html) — 配网页事实来源；编译期由 `firmware/tools/gen_portal_page.py` 生成 `portal_page.h`，**不要手改生成文件**
+- [portal_preview.html](../web/portal_preview.html) — 配网页事实来源；两条构建都在编译期由各自的 `tools/gen_portal_page.py` 生成 `portal_page.h`，**不要手改生成文件**
 
 ## 🤖 Agent 工作约定 · [`agents/`](./agents/)
 

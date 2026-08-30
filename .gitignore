@@ -12,6 +12,8 @@ firmware/.venv-pioarduino/
 firmware/src/portal_page.h
 # 由 tools/fetch_wake_model.py 从固定 SHA256 的公开模型生成
 firmware/src/voice/generated/
+# IDF 侧配网页头文件已改为编译期生成到 build/，源码树不再留副本
+firmware_idf/main/portal_page.h
 daemon/dist/
 daemon/var/
 daemon/models/

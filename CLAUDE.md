@@ -45,9 +45,10 @@
    升级，或让用户已配的 WiFi 丢失。
 2. **内部代号 `aicube` 不改**：发现魔数、Python 包名、NVS 命名空间沿用它，纯内部标识改了没收益。
 3. **不刷机**：不执行任何 upload/flash 动作，编译验证到构建成功为止；刷机由用户自己做。
-4. **生成文件不手改**：`firmware/src/portal_page.h` 由 `firmware/tools/gen_portal_page.py` 编译期生成
-   （已 gitignore）。⚠️ IDF 侧 `firmware_idf/main/portal_page.h` 是**已提交的静态文件**，改完
-   `web/portal_preview.html` 必须手动重新生成同步，否则静默漂移。
+4. **生成文件不手改**：两侧的 `portal_page.h` 都由 `web/portal_preview.html` 编译期生成、都已 gitignore——
+   `firmware/src/portal_page.h` 走 `firmware/tools/gen_portal_page.py`（platformio.ini 的 `extra_scripts`），
+   `firmware_idf` 走 `firmware_idf/tools/gen_portal_page.py`（`main/CMakeLists.txt` 调用，产物落在
+   `build/esp-idf/main/generated/`）。改配网页只改预览页，两条构建各自重新生成，不存在手动同步。
 5. **编译不等于发布**：编译产物对摆件不可见，必须显式跑一次发布命令，见下方验证一节。
 6. **daemon 分层不许简化**：Clean Architecture 四层（entities / use_cases / adapters / frameworks），
    依赖只由外向内，跨层走接口，组合根注入。这是刻意的严格档，不是过度设计。

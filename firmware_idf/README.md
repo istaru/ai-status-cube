@@ -7,4 +7,4 @@
 - `partitions.csv`：生产形态双 OTA 分区，加上 `voice_data` 与 coredump。
 - `sdkconfig.defaults`：保存 IDF 构建配置与迁移期兼容选项。
 
-它不是 `firmware/` 的替换品，也不是 PlatformIO 工程；验证和烧录沿用 CONTEXT.md 的 macOS 约定。
+它不是 PlatformIO 工程；验证与烧录约定见根目录 `CLAUDE.md`。

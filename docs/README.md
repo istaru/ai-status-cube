@@ -2,7 +2,7 @@
 
 YOY（佑伊）AI 状态摆件的全部文档导航。按用途分类，找文档从这里进。
 
-> 约定：根目录 `CONTEXT.md`（开发约定 + 领域术语表）不在本目录，惯例放在仓库根。
+> 约定：根目录 `CONTEXT.md`（领域术语表）与 `CLAUDE.md`（开发约定）不在本目录，惯例放在仓库根。
 > 设计稿（HTML）与构建工具、固件注释强绑定，单独放在仓库根的 `web/` 目录。
 
 ## 目录结构
@@ -77,7 +77,7 @@ YOY（佑伊）AI 状态摆件的全部文档导航。按用途分类，找文�
 
 排版、配色、动画节拍、交互的定稿基准；固件照此实现，效果验收看真机。
 
-- [cube_preview.html](../web/cube_preview.html) — 摆件各页面预览（浏览器直接打开）；被根目录 `CONTEXT.md` 最高约定与十余处固件注释引用
+- [cube_preview.html](../web/cube_preview.html) — 摆件各页面预览（浏览器直接打开）；被根目录 `CLAUDE.md` 最高约定与十余处固件注释引用
 - [portal_preview.html](../web/portal_preview.html) — 配网页事实来源；编译期由 `firmware/tools/gen_portal_page.py` 生成 `portal_page.h`，**不要手改生成文件**
 
 ## 🤖 Agent 工作约定 · [`agents/`](./agents/)
@@ -110,5 +110,5 @@ docs/
 └── （设计稿 HTML 已移至仓库根 `web/`：cube_preview.html 页面预览 · portal_preview.html 配网页）
 ```
 
-根级（不在 docs/）：`CONTEXT.md` 开发约定与领域术语表 ·
+根级（不在 docs/）：`CONTEXT.md` 领域术语表 · `CLAUDE.md` 开发约定 ·
 `firmware/README.md`、`daemon/README.md` 模块说明（贴着各自代码）。
